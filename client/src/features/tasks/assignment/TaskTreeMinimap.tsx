@@ -134,7 +134,7 @@ export function TaskTreeMinimap({ viewportRef, contentRef, onNavigate }: {
   }
   return <aside className="task-tree-minimap" aria-label={t('taskGroups.treeMinimap')}>
     <div className="text-muted-foreground px-2 pt-1.5 text-[10px] font-medium">{t('taskGroups.treeMinimap')}</div>
-    <svg dir="ltr" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="task-tree-minimap-svg" tabIndex={0}
+    <svg style={{ direction: 'ltr' }} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="task-tree-minimap-svg" tabIndex={0}
       role="group" aria-label={t('taskGroups.treeMinimapNavigate')} onKeyDown={keyboard}
       onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
       {geometry?.nodes.map(node => {
