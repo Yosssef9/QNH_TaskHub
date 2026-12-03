@@ -13,13 +13,14 @@ export interface TaskGroup {
   listId: number;
   parentGroupId: number | null;
   name: string;
+  color: string | null;
   displayOrder: number;
   directTaskCount: number;
   totalTaskCount: number;
   directDoneCount: number;
   totalDoneCount: number;
 }
-type GroupRow = { id: number | string; listId: number | string; parentGroupId: number | string | null; name: string; displayOrder: number };
+type GroupRow = { id: number | string; listId: number | string; parentGroupId: number | string | null; name: string; color: string | null; displayOrder: number };
 type TaskCountRow = { groupId: number | string | null; total: number | string; done: number | string | null };
 
 /** Same date-filter expressions as the normal Task List query. */
@@ -43,7 +44,7 @@ async function assertListOwner(tx:DatabaseTransaction,ownerId:number,listId:numb
 async function groupsInList(tx:DatabaseTransaction,ownerId:number,listId:number) {
   const r=await tx.request().input('owner',sql.Int,ownerId).input('list',sql.BigInt,listId).query<GroupRow>(`
     SELECT id, list_id AS listId, parent_group_id AS parentGroupId, name,
-      display_order AS displayOrder, CAST(0 AS bigint) AS directTaskCount
+      color, display_order AS displayOrder, CAST(0 AS bigint) AS directTaskCount
     FROM dbo.TM_task_groups WITH(UPDLOCK,HOLDLOCK)
     WHERE list_id=@list AND owner_user_id=@owner`);
   return r.recordset;
@@ -70,7 +71,7 @@ export const taskGroupsService={
 
     // The hierarchy is returned even when no tasks match, for List-owner group management.
     const result = await pool.request().input('owner', sql.Int, ownerId).input('list', sql.BigInt, listId).query<GroupRow>(`
-      SELECT id,list_id AS listId,parent_group_id AS parentGroupId,name,display_order AS displayOrder
+      SELECT id,list_id AS listId,parent_group_id AS parentGroupId,name,color,display_order AS displayOrder
       FROM dbo.TM_task_groups WHERE list_id=@list AND owner_user_id=@owner
       ORDER BY display_order,id`);
 
@@ -109,7 +110,7 @@ export const taskGroupsService={
     const groups: TaskGroup[] = result.recordset.map(g => {
       const id = Number(g.id);
       const count = byGroup.get(id);
-      return { ...g, id, listId: Number(g.listId),
+      return { ...g, color: g.color ?? null, id, listId: Number(g.listId),
         parentGroupId: g.parentGroupId === null ? null : Number(g.parentGroupId),
         directTaskCount: count?.total ?? 0, totalTaskCount: count?.total ?? 0,
         directDoneCount: count?.done ?? 0, totalDoneCount: count?.done ?? 0,
@@ -157,7 +158,7 @@ export const taskGroupsService={
       return {id:Number(result.recordset[0]!.id)};
     });}catch(error){translateConflict(error);}
   },
-  async update(ownerId:number,listId:number,groupId:number,input:{name?:string;parentGroupId?:number|null;displayOrder?:number}){
+  async update(ownerId:number,listId:number,groupId:number,input:{name?:string;parentGroupId?:number|null;displayOrder?:number;color?:string|null}){
     try{return await withTransaction(async tx=>{
       await assertListOwner(tx,ownerId,listId);
       const rows=await groupsInList(tx,ownerId,listId);
@@ -168,8 +169,9 @@ export const taskGroupsService={
       await tx.request().input('owner',sql.Int,ownerId).input('list',sql.BigInt,listId)
         .input('id',sql.BigInt,groupId).input('parent',sql.BigInt,parent)
         .input('name',sql.NVarChar(150),input.name??current.name)
-        .input('order',sql.Int,input.displayOrder??current.displayOrder).query(`
-        UPDATE dbo.TM_task_groups SET parent_group_id=@parent,name=@name,display_order=@order,
+        .input('order',sql.Int,input.displayOrder??current.displayOrder)
+        .input('color',sql.VarChar(7),input.color===undefined?(current.color??null):input.color).query(`
+        UPDATE dbo.TM_task_groups SET parent_group_id=@parent,name=@name,display_order=@order,color=@color,
           updated_at_utc=SYSUTCDATETIME()
         WHERE id=@id AND list_id=@list AND owner_user_id=@owner`);
       return {id:groupId};
@@ -253,3 +255,4 @@ export const taskGroupsService={
     });
   },
 };
+

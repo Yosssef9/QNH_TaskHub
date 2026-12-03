@@ -7,6 +7,7 @@ export type TaskGroup = {
   listId: number
   parentGroupId: number | null
   name: string
+  color?: string | null
   displayOrder: number
   directTaskCount: number
   totalTaskCount: number
@@ -36,7 +37,7 @@ export async function createTaskGroup(input: {listId:number;name:string;parentGr
   const {listId,...values}=input
   await apiClient.post(`/lists/${listId}/groups`,values)
 }
-export async function updateTaskGroup(input: {listId:number;id:number;name?:string;parentGroupId?:number|null;displayOrder?:number}) {
+export async function updateTaskGroup(input: {listId:number;id:number;name?:string;parentGroupId?:number|null;displayOrder?:number;color?:string|null}) {
   const {listId,id,...values}=input
   await apiClient.patch(`/lists/${listId}/groups/${id}`,values)
 }
@@ -56,3 +57,4 @@ export async function bulkMoveTasks(input:{listId:number;taskIds:number[];groupI
   const {listId,...body}=input
   await apiClient.patch(`/lists/${listId}/groups/tasks/bulk`,body)
 }
+

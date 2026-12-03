@@ -27,6 +27,17 @@ describe('collaborative task card',()=>{
     expect(screen.getByText('Subtasks 2/3 completed')).toBeInTheDocument()
     expect(screen.queryByText('Ahmed Ali')).not.toBeInTheDocument()
   })
+  it('uses a single bounded team summary in condensed mode and preserves roster details', async()=>{
+    const user=userEvent.setup()
+    render(<TaskTeamIndicator summary={summary} compact condensed />)
+    const trigger=screen.getByRole('button',{name:'View assigned team'})
+    expect(trigger).toHaveTextContent('4')
+    expect(screen.queryByText('Team · 4')).not.toBeInTheDocument()
+    expect(screen.queryByText('+1')).not.toBeInTheDocument()
+    await user.click(trigger)
+    expect(await screen.findByText('Yasser Hamza')).toBeInTheDocument()
+    expect(screen.getByText('Main assignments 1/2 completed')).toBeInTheDocument()
+  })
   it('opens a searchable directory including user codes, emails, and main/subtask scope',async()=>{
     const user=userEvent.setup()
     render(<TaskTeamIndicator summary={summary}/>)
@@ -46,3 +57,4 @@ describe('collaborative task card',()=>{
   })
 
 })
+

@@ -42,7 +42,7 @@ taskGroupsListRouter.put('/:listId/groups/order',validateRequest({params:groupLi
 });
 taskGroupsListRouter.patch('/:listId/groups/:groupId',validateRequest({params:groupParamsSchema,body:updateGroupBodySchema}),async(req,res)=>{
   const {listId,groupId}=getValidatedRequestPart<{listId:number;groupId:number}>(req,'params');
-  const input=getValidatedRequestPart<{name?:string;parentGroupId?:number|null;displayOrder?:number}>(req,'body');
+  const input=getValidatedRequestPart<{name?:string;parentGroupId?:number|null;displayOrder?:number;color?:string|null}>(req,'body');
   res.json({success:true,data:await taskGroupsService.update(actor(req),listId,groupId,input)});
 });
 taskGroupsListRouter.delete('/:listId/groups/:groupId',validateRequest({params:groupParamsSchema}),async(req,res)=>{
@@ -58,3 +58,4 @@ taskGroupTaskRouter.patch('/:taskId/group',validateRequest({params:taskGroupTask
   await taskGroupsService.moveTask(actor(req),taskId,groupId);
   res.json({success:true,data:{taskId,groupId}});
 });
+

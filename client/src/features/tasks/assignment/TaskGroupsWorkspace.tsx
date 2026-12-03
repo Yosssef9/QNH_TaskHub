@@ -5,7 +5,7 @@ import {
   ArrowDown, ArrowUp, CalendarDays, Check, ChevronRight,
   Ellipsis, Folder, FolderOpen, FolderPlus, GripVertical, Inbox, ListTree,
   Loader2, Move, Pencil, Plus, SquarePen, Trash2, UnfoldVertical, FoldVertical,
-  ExternalLink,
+  ExternalLink, Scan, Palette,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +24,10 @@ import { DiscussionShortcut } from '../discussions/DiscussionShortcut'
 import { useChangeTaskStatus } from '../hooks/use-tasks'
 import { taskStatusErrorKey, taskStatusToastId } from '../status/task-status-error'
 import { TaskPriorityIndicator } from '../components/TaskSelectIndicators'
+import { TaskTreeTaskCard } from './TaskTreeTaskCard'
+import { TaskTreeWorkspace } from './TaskTreeWorkspace'
+import { TaskGroupColorDialog } from './TaskGroupColorDialog'
+import { DEFAULT_GROUP_COLOR, groupColorStyle } from './task-group-colors'
 import type { PersonalTask, TaskListFilters } from '../types/task.types'
 import { useTaskGroupActions, useTaskGroups } from './use-task-groups'
 import { TaskGroupSelect } from './TaskGroupSelect'
@@ -78,6 +82,8 @@ function AccordionChevron({ open, reduceMotion }: { open: boolean; reduceMotion:
 
 type Props = {
   listId: number
+  layout?: 'GROUPED' | 'TREE'
+  listName?: string
   filters: TaskListFilters
   onOpenTask: (id: number) => void
   onOpenDiscussion?: (id: number) => void
@@ -150,7 +156,7 @@ function Progress({ total, completed }: { total: number; completed: number }) {
   )
 }
 
-function GroupTasks({ listId, groupId, filters, onOpenTask, onOpenDiscussion, onEditTask, onMoveTask, onNewTask, selectedIds, onToggle, emptyIsGroup, hasChildren = false, knownCount }: {
+export function GroupTasks({ listId, groupId, filters, onOpenTask, onOpenDiscussion, onEditTask, onMoveTask, onNewTask, selectedIds, onToggle, emptyIsGroup, hasChildren = false, knownCount, compact = false }: {
   listId: number
   groupId: number | null
   filters: TaskListFilters
@@ -164,6 +170,7 @@ function GroupTasks({ listId, groupId, filters, onOpenTask, onOpenDiscussion, on
   emptyIsGroup: boolean
   hasChildren?: boolean
   knownCount?: number
+  compact?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const currentUser = useCurrentUser()
@@ -171,6 +178,7 @@ function GroupTasks({ listId, groupId, filters, onOpenTask, onOpenDiscussion, on
   const groupFilter = groupId === null ? 'UNGROUPED' : groupId
   const emptyFromCounts = knownCount === 0
   const nextPageAnchor = useRef<HTMLDivElement | null>(null)
+  const taskScrollRef = useRef<HTMLDivElement | null>(null)
   const query = useInfiniteQuery({
     enabled: !emptyFromCounts,
     queryKey: ['tasks', 'groups', listId, groupFilter, filters],
@@ -178,83 +186,109 @@ function GroupTasks({ listId, groupId, filters, onOpenTask, onOpenDiscussion, on
     queryFn: ({ pageParam }) => getTasks(listId, { ...filters, groupId: groupFilter, page: pageParam, pageSize: BATCH_SIZE }),
     getNextPageParam: (last, pages) => pages.reduce((count, page) => count + page.items.length, 0) < last.total ? pages.length + 1 : undefined,
   })
-  const tasks = query.data?.pages.flatMap(page => page.items) ?? []
-  const discussionIds=tasks.filter(task=>task.kpiInstanceId===null).map(task=>task.id).slice(0,75)
+  const tasks = emptyFromCounts ? [] : query.data?.pages.flatMap(page => page.items) ?? []
+  // The tree has no preview limit: every fetched page remains accessible in the
+  // bounded panel. Keep the existing folder-view unread request behavior.
+  const discussionIds = tasks.filter(task => task.kpiInstanceId === null).map(task => task.id)
+  if (!compact) discussionIds.splice(75)
   const discussionKey=discussionIds.join(',')
   const unreadQuery=useQuery({queryKey:['discussions','cards',discussionKey],
-    queryFn:()=>discussionApi.unread(discussionIds),enabled:discussionIds.length>0,
+    queryFn: async () => {
+      // The unread endpoint accepts a bounded ID batch. Do not drop unread
+      // counts from task pages beyond the first batch in the scrolling tree.
+      if (discussionIds.length <= 75) return discussionApi.unread(discussionIds)
+      const batches = Array.from({ length: Math.ceil(discussionIds.length / 75) }, (_, i) => discussionIds.slice(i * 75, (i + 1) * 75))
+      const counts = await Promise.all(batches.map(ids => discussionApi.unread(ids)))
+      return Object.assign({} as Record<number, number>, ...counts)
+    },enabled:discussionIds.length>0,
     refetchInterval:15000,staleTime:5000})
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
   useEffect(() => {
     const element = nextPageAnchor.current
-    if (!element || !hasNextPage || isFetchingNextPage || typeof IntersectionObserver === 'undefined') return
+    if (!element || !hasNextPage || isFetchingNextPage || (compact && (emptyFromCounts || query.isFetchNextPageError)) || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(entries => {
       if (entries[0]?.isIntersecting && !isFetchingNextPage) void fetchNextPage()
-    }, { rootMargin: '160px' })
+    }, compact ? { root: taskScrollRef.current, rootMargin: '0px 0px 120px 0px' } : { rootMargin: '160px' })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, tasks.length])
+  }, [compact, emptyFromCounts, hasNextPage, isFetchingNextPage, query.isFetchNextPageError, fetchNextPage, tasks.length])
 
   return (
-    <div className="space-y-1 px-2 pb-2 sm:px-3">
+    <div ref={compact ? taskScrollRef : undefined}
+      className={cn("space-y-1 px-2 pb-2 sm:px-3", compact && "task-tree-task-scroll px-0 pb-0 sm:px-0")}
+      role={compact ? 'region' : undefined} tabIndex={compact ? 0 : undefined}
+      aria-label={compact ? t(groupId === null ? 'taskGroups.treeUngroupedTasks' : 'taskGroups.treeDirectTasks') : undefined}
+      onScroll={compact ? event => {
+        // Native scroll fallback for environments without IntersectionObserver.
+        if (typeof IntersectionObserver !== 'undefined' || !hasNextPage || isFetchingNextPage || emptyFromCounts || query.isFetchNextPageError) return
+        const panel = event.currentTarget
+        if (panel.scrollHeight - panel.scrollTop - panel.clientHeight < 120) void fetchNextPage()
+      } : undefined}>
       {query.isPending && !emptyFromCounts && <div className="text-muted-foreground flex items-center gap-2 px-3 py-3 text-xs">
         <Loader2 className="size-4 animate-spin" /> {t('common.loading')}
       </div>}
-      {query.isError && <Button variant="outline" size="sm" onClick={() => void query.refetch()}>{t('common.retry')}</Button>}
+      {query.isError && !(compact && query.isFetchNextPageError) && <Button variant="outline" size="sm" onClick={() => void query.refetch()}>{t('common.retry')}</Button>}
       {(emptyFromCounts || !query.isPending) && !query.isError && tasks.length === 0 && !hasChildren && (
-        <div className="border-border/70 bg-muted/20 flex flex-col items-center gap-2 rounded-lg border border-dashed px-3 py-5 text-center">
+        compact ? <p className="text-muted-foreground px-2 py-2 text-xs">{t('taskGroups.noDirectTasks')}</p> : <div className="border-border/70 bg-muted/20 flex flex-col items-center gap-2 rounded-lg border border-dashed px-3 py-5 text-center">
           <FolderOpen className="text-muted-foreground/50 size-8" aria-hidden="true" />
           <p className="text-sm font-medium">{emptyIsGroup ? t('taskGroups.emptyGroupTitle') : t('taskGroups.ungroupedHint')}</p>
           <p className="text-muted-foreground text-xs">{t('taskGroups.emptyGroupHint')}</p>
           <Button size="sm" variant="outline" onClick={() => onNewTask(groupId)}><Plus className="size-4" />{t('taskGroups.addTask')}</Button>
         </div>
       )}
-      {tasks.length > 0 && <div className="border-border/70 divide-border/70 overflow-hidden rounded-lg border bg-card">
-        {tasks.map(task => (
-          <div key={task.id} className="hover:bg-muted/30 group/task flex min-w-0 items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-3">
-            {task.meetingActionItem === null && <input type="checkbox" checked={selectedIds.includes(task.id)}
-              onChange={() => onToggle(task.id)} aria-label={t('taskGroups.selectTask', { title: task.title })}
-              className="accent-primary size-4 shrink-0 cursor-pointer" />}
-            <button type="button" onClick={() => onOpenTask(task.id)}
-              className="focus-visible:ring-ring min-w-0 flex-1 rounded text-start focus-visible:ring-2 focus-visible:outline-none">
-              <div className={cn('truncate text-sm font-medium', task.status === 'DONE' && 'text-muted-foreground')}>{task.title}</div>
-              <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-                <span className={cn('rounded-full px-1.5 py-0.5', task.status === 'DONE' ? 'bg-success/10 text-success-foreground' : 'bg-muted')}>
-                  {t(`tasks.statuses.${task.status}`)}
-                </span>
-                <TaskPriorityIndicator priority={task.priority} className="gap-1 text-[11px]" />
-                {task.dueDate && <span className="inline-flex items-center gap-1" title={t('tasks.dueDate')}>
-                  <CalendarDays className="size-3" aria-hidden="true" />
-                  {new Intl.DateTimeFormat(i18n.language.startsWith('ar') ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB',
-                    { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${task.dueDate}T00:00:00Z`))}
-                </span>}
-              </div>
-            </button>
-            {onOpenDiscussion&&<DiscussionShortcut available={canShowOwnedTaskDiscussionShortcut(task, currentUser.data?.user.userId, unreadQuery.data)}
-              unread={unreadQuery.data?.[task.id]??0} onOpen={()=>onOpenDiscussion(task.id)}/>}
-            <TaskActions task={task} onOpen={() => onOpenTask(task.id)} onEdit={() => onEditTask(task)}
-              onMove={() => onMoveTask(task)} onToggleStatus={() => {
-                statusMutation.mutate({ taskId: task.id, status: task.status === 'DONE' ? 'TODO' : 'DONE' }, {
-                  onSuccess: () => toast.success(t('tasks.statusUpdated')),
-                  onError: error => toast.error(t(taskStatusErrorKey(error)), { id: taskStatusToastId(task.id) }),
-                })
-              }} />
+      {tasks.length > 0 && <div className={compact ? "task-tree-task-list" : "border-border/70 divide-border/70 overflow-hidden rounded-lg border bg-card"}>
+        {tasks.map(task => {
+          const selection = task.meetingActionItem === null ? <input type="checkbox" checked={selectedIds.includes(task.id)}
+            onChange={() => onToggle(task.id)} aria-label={t('taskGroups.selectTask', { title: task.title })} title={compact ? t('taskGroups.selectTask', { title: task.title }) : undefined}
+            className="accent-primary size-4 shrink-0 cursor-pointer" /> : null
+          const discussion = onOpenDiscussion && <DiscussionShortcut available={canShowOwnedTaskDiscussionShortcut(task, currentUser.data?.user.userId, unreadQuery.data)}
+            unread={unreadQuery.data?.[task.id]??0} onOpen={()=>onOpenDiscussion(task.id)}/>
+          const menu = <TaskActions task={task} onOpen={() => onOpenTask(task.id)} onEdit={() => onEditTask(task)}
+            onMove={() => onMoveTask(task)} onToggleStatus={() => {
+              statusMutation.mutate({ taskId: task.id, status: task.status === 'DONE' ? 'TODO' : 'DONE' }, {
+                onSuccess: () => toast.success(t('tasks.statusUpdated')),
+                onError: error => toast.error(t(taskStatusErrorKey(error)), { id: taskStatusToastId(task.id) }),
+              })
+            }} />
+          const openClass = "focus-visible:ring-ring min-w-0 flex-1 rounded text-start focus-visible:ring-2 focus-visible:outline-none"
+          if (compact) return <TaskTreeTaskCard key={task.id} task={task} selection={selection}
+            discussion={discussion} menu={menu} onOpen={() => onOpenTask(task.id)} />
+          const metadata = <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <span className={cn('rounded-full px-1.5 py-0.5', task.status === 'DONE' ? 'bg-success/10 text-success-foreground' : 'bg-muted')}>
+              {t(`tasks.statuses.${task.status}`)}
+            </span>
+            <TaskPriorityIndicator priority={task.priority} className="gap-1 text-[11px]" />
+            {task.dueDate && <span className="inline-flex items-center gap-1" title={t('tasks.dueDate')}>
+              <CalendarDays className="size-3 shrink-0" aria-hidden="true" />
+              {new Intl.DateTimeFormat(i18n.language.startsWith('ar') ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB',
+                { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${task.dueDate}T00:00:00Z`))}
+            </span>}
           </div>
-        ))}
+          const title = <div className={cn('truncate text-sm font-medium', task.status === 'DONE' && 'text-muted-foreground')}>{task.title}</div>
+          return <div key={task.id} className="hover:bg-muted/30 group/task flex min-w-0 items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-3">
+            {selection}
+            <button type="button" onClick={() => onOpenTask(task.id)} className={openClass}>{title}{metadata}</button>
+            {discussion}{menu}
+          </div>
+        })}
       </div>}
-      {hasNextPage && <div ref={nextPageAnchor} className="flex justify-center py-1">
+      {compact && !emptyFromCounts && hasNextPage && <div ref={nextPageAnchor} className="flex min-h-2 items-center justify-center py-1">
+        {query.isFetchNextPageError ? <Button size="sm" variant="ghost" onClick={() => void fetchNextPage()}>{t('common.retry')}</Button> :
+          isFetchingNextPage ? <span role="status" className="text-muted-foreground flex items-center gap-2 py-1 text-xs"><Loader2 className="size-3.5 animate-spin" />{t('common.loading')}</span> : null}
+      </div>}
+      {!compact && hasNextPage && <div ref={nextPageAnchor} className="flex justify-center py-1">
         <Button size="sm" variant="ghost" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
           {isFetchingNextPage && <Loader2 className="size-3.5 animate-spin" />}
           {isFetchingNextPage ? t('common.loading') : t('taskGroups.loadMore')}
         </Button>
       </div>}
-      {tasks.length > 0 && <Button size="sm" variant="ghost" className="text-primary mt-1 h-8 text-xs"
+      {!compact && tasks.length > 0 && <Button size="sm" variant="ghost" className="text-primary mt-1 h-8 text-xs"
         onClick={() => onNewTask(groupId)}><Plus className="size-3.5" />{t('taskGroups.addTask')}</Button>}
     </div>
   )
 }
 
-function GroupMenu({ canUp, canDown, onCreate, onNewTask, onRename, onMove, onReorder, onDelete }: {
+function GroupMenu({ canUp, canDown, onCreate, onNewTask, onRename, onMove, onReorder, onDelete, onFocus, onColor }: {
   canUp: boolean
   canDown: boolean
   onCreate: () => void
@@ -263,6 +297,8 @@ function GroupMenu({ canUp, canDown, onCreate, onNewTask, onRename, onMove, onRe
   onMove: () => void
   onReorder: (direction: -1 | 1) => void
   onDelete: () => void
+  onFocus?: () => void
+  onColor: () => void
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -273,9 +309,11 @@ function GroupMenu({ canUp, canDown, onCreate, onNewTask, onRename, onMove, onRe
         title={t('taskGroups.groupActions')}><Ellipsis className="size-4" /></Button>
     </PopoverTrigger>
     <PopoverContent align="end" className="w-52 p-1" sideOffset={6} role="menu" aria-label={t('taskGroups.groupActions')}>
+      {onFocus && <><ActionMenuItem icon={Scan} onClick={() => act(onFocus)}>{t('taskGroups.treeFocusGroup')}</ActionMenuItem><div className="border-border my-1 border-t" /></>}
       <ActionMenuItem icon={FolderPlus} onClick={() => act(onCreate)}>{t('taskGroups.addSubgroup')}</ActionMenuItem>
       <ActionMenuItem icon={Plus} onClick={() => act(onNewTask)}>{t('taskGroups.addTask')}</ActionMenuItem>
       <div className="border-border my-1 border-t" />
+      <ActionMenuItem icon={Palette} onClick={() => act(onColor)}>{t('taskGroups.changeColor')}</ActionMenuItem>
       <ActionMenuItem icon={Pencil} onClick={() => act(onRename)}>{t('taskGroups.rename')}</ActionMenuItem>
       <ActionMenuItem icon={Move} onClick={() => act(onMove)}>{t('taskGroups.moveGroup')}</ActionMenuItem>
       <ActionMenuItem icon={ArrowUp} disabled={!canUp} onClick={() => act(() => onReorder(-1))}>{t('taskGroups.moveUp')}</ActionMenuItem>
@@ -286,10 +324,10 @@ function GroupMenu({ canUp, canDown, onCreate, onNewTask, onRename, onMove, onRe
   </Popover>
 }
 
-export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscussion, onEditTask, onNewTask }: Props) {
+export function TaskGroupsWorkspace({ listId, layout = 'GROUPED', listName, filters, onOpenTask, onOpenDiscussion, onEditTask, onNewTask }: Props) {
   const { t } = useTranslation()
   const reduceMotion = Boolean(useReducedMotion())
-  const query = useTaskGroups(listId, filters)
+  const query = useTaskGroups(listId, filters, layout === 'TREE')
   const actions = useTaskGroupActions()
   const groups = query.data?.groups ?? []
   const rows = useMemo(() => buildGroupTree(groups), [query.data?.groups])
@@ -330,6 +368,10 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
   }, [listId, initializedList, expanded, ungroupedOpen])
   const [dialog, setDialog] = useState<'new' | 'rename' | 'move' | null>(null)
   const [selected, setSelected] = useState<GroupTreeRow | null>(null)
+  const [colorGroupId, setColorGroupId] = useState<number | null>(null)
+  const [colorDraft, setColorDraft] = useState<string | null>(null)
+  const colorGroup = rows.find(row => row.id === colorGroupId) ?? null
+  const startColor = (row: GroupTreeRow) => { setColorDraft(row.color ?? null); setColorGroupId(row.id) }
   const [parent, setParent] = useState<number | null>(null)
   const [name, setName] = useState('')
   const [deleting, setDeleting] = useState<GroupTreeRow | null>(null)
@@ -388,8 +430,22 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
     ;[ids[i], ids[i + direction]] = [ids[i + direction]!, ids[i]!]
     actions.reorder.mutate({ listId, parentGroupId: row.parentGroupId, groupIds: ids }, { onError: failed })
   }
+  const renderTreeTasks = (groupId: number | null, knownCount: number) => (
+    <GroupTasks key={`${groupId ?? 'ungrouped'}:${currentFilterKey}`} listId={listId} groupId={groupId} filters={filters}
+      onOpenTask={onOpenTask} {...(onOpenDiscussion === undefined ? {} : { onOpenDiscussion })}
+      onEditTask={onEditTask} onMoveTask={beginMoveTask} onNewTask={onNewTask}
+      selectedIds={selectedIds} onToggle={toggleTask} emptyIsGroup={groupId !== null} knownCount={knownCount} compact />
+  )
+  const expandAll = (scope?: number[]) => {
+    if (filtering) setFilteredCollapsed(current => ({ key: currentFilterKey, ids: scope && current.key === currentFilterKey ? current.ids.filter(id => !scope.includes(id)) : [] }))
+    else setExpanded(current => scope ? [...new Set([...current, ...scope])] : rows.map(group => group.id))
+  }
+  const collapseAll = (scope?: number[]) => {
+    if (filtering) setFilteredCollapsed(current => ({ key: currentFilterKey, ids: scope ? [...new Set([...(current.key === currentFilterKey ? current.ids : []), ...scope])] : rows.filter(group => matchingIds.has(group.id)).map(group => group.id) }))
+    else setExpanded(current => scope ? current.filter(id => !scope.includes(id)) : [])
+  }
   const busy = actions.create.isPending || actions.update.isPending || actions.remove.isPending
-  if (query.isPending) return <div className="text-muted-foreground flex items-center gap-2 py-6 text-sm"><Loader2 className="size-4 animate-spin" />{t('common.loading')}</div>
+  if (query.isPending || (layout === 'TREE' && query.isSuccess && initializedList !== listId)) return <div className="text-muted-foreground flex items-center gap-2 py-6 text-sm"><Loader2 className="size-4 animate-spin" />{t('common.loading')}</div>
   if (query.isError) return <Button variant="outline" onClick={() => void query.refetch()}>{t('common.retry')}</Button>
 
   return <section className="space-y-3" aria-label={t('taskGroups.title')}>
@@ -398,30 +454,46 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
         <h2 className="flex items-center gap-2 text-sm font-semibold"><ListTree className="text-primary size-4" />{t('taskGroups.title')}
           <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">{filtering ? matchingIds.size : groups.length}</span>
         </h2>
-        <p className="text-muted-foreground mt-1 text-xs">{t('taskGroups.description')}</p>
+        <p className="text-muted-foreground mt-1 text-xs">{t(layout === 'TREE' ? 'taskGroups.treeDescription' : 'taskGroups.description')}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      {layout !== 'TREE' && <div className="flex flex-wrap items-center gap-2">
         {selectedIds.length > 0 && <Button size="sm" variant="outline" onClick={() => { setBulkTarget(null); setBulkOpen(true) }}>
           {t('taskGroups.bulkMove', { count: selectedIds.length })}</Button>}
-        <Button size="sm" variant="outline" onClick={() => filtering ? setFilteredCollapsed({ key: currentFilterKey, ids: [] }) : setExpanded(rows.map(group => group.id))} disabled={!rows.length}>
+        <Button size="sm" variant="outline" onClick={() => expandAll()} disabled={!rows.length}>
           <UnfoldVertical className="size-3.5" />{t('taskGroups.expandAll')}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => filtering ? setFilteredCollapsed({ key: currentFilterKey, ids: rows.filter(group => matchingIds.has(group.id)).map(group => group.id) }) : setExpanded([])} disabled={!rows.length}>
+        <Button size="sm" variant="outline" onClick={() => collapseAll()} disabled={!rows.length}>
           <FoldVertical className="size-3.5" />{t('taskGroups.collapseAll')}
         </Button>
         <Button size="sm" onClick={() => startCreate(null)}><FolderPlus className="size-4" />{t('taskGroups.addGroup')}</Button>
-      </div>
+      </div>}
     </div>
-    {rows.length === 0 && !filtering && <div className="border-primary/15 bg-primary/[0.025] flex flex-col items-center gap-2 rounded-xl border border-dashed p-7 text-center">
+    {layout !== 'TREE' && rows.length === 0 && !filtering && <div className="border-primary/15 bg-primary/[0.025] flex flex-col items-center gap-2 rounded-xl border border-dashed p-7 text-center">
       <FolderPlus className="text-primary/60 size-9" />
       <p className="text-sm font-semibold">{t('taskGroups.noGroupsTitle')}</p>
       <p className="text-muted-foreground text-xs">{t('taskGroups.noGroupsHint')}</p>
       <Button size="sm" variant="outline" onClick={() => startCreate(null)}><Plus className="size-4" />{t('taskGroups.addGroup')}</Button>
     </div>}
-    {noMatches && <div role="status" className="border-border/70 bg-muted/20 rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+    {layout !== 'TREE' && noMatches && <div role="status" className="border-border/70 bg-muted/20 rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
       {t('taskGroups.noMatchingTasks')}
     </div>}
-    <div className="space-y-2">
+    {layout === 'TREE' ? <TaskTreeWorkspace key={listId} listName={listName ?? t('taskGroups.title')}
+      groups={rows} matchingIds={matchingIds} opened={opened} onToggleGroup={toggle}
+      refreshing={query.isPlaceholderData} noMatches={noMatches && !query.isPlaceholderData}
+      showUngrouped={showUngrouped} ungroupedCount={query.data?.ungroupedCount ?? 0}
+      ungroupedDoneCount={query.data?.ungroupedDoneCount ?? 0}
+      onAddTask={onNewTask} onAddGroup={startCreate} onExpandAll={expandAll} onCollapseAll={collapseAll}
+      selectedCount={selectedIds.length} onBulkMove={() => { setBulkTarget(null); setBulkOpen(true) }}
+      onClearSelection={() => setSelectedIds([])} renderTasks={renderTreeTasks}
+      renderMenu={(row, onFocus) => {
+        const siblings = siblingsByParent.get(row.parentGroupId) ?? []
+        const index = siblings.findIndex(group => group.id === row.id)
+        return <GroupMenu onFocus={onFocus} canUp={!filtering && index > 0} canDown={!filtering && index < siblings.length - 1}
+          onCreate={() => startCreate(row.id)} onNewTask={() => onNewTask(row.id)}
+          onRename={() => startRename(row)} onMove={() => startMove(row)} onColor={() => startColor(row)}
+          onReorder={direction => swap(row, direction)} onDelete={() => setDeleting(row)} />
+      }}
+    /> : <div className="space-y-2">
       {rows.map(row => {
         const isVisible = visible(row)
         const isOpen = opened(row.id)
@@ -440,9 +512,8 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
           <div className="relative space-y-1" style={{ paddingInlineStart: depth ? depth * 16 : undefined }}>
           {depth > 0 && <span aria-hidden="true" className="border-border absolute top-0 bottom-0 border-s"
             style={{ insetInlineStart: (depth - 1) * 16 + 6 }} />}
-          <div className={cn('group bg-card flex items-center gap-1 rounded-xl border p-1.5 shadow-xs sm:gap-2',
-            row.depth === 0 ? 'border-primary/10 bg-primary/[0.035]' : 'border-border/75',
-            dragging === row.id && 'opacity-50')}
+          <div className={cn('group group-color-folder flex items-center gap-1 rounded-xl border p-1.5 shadow-xs sm:gap-2',
+            dragging === row.id && 'opacity-50')} style={groupColorStyle(row.effectiveColor)}
             onDragOver={event => { if (!filtering && dragging !== null) event.preventDefault() }}
             onDrop={event => {
               event.preventDefault()
@@ -458,7 +529,7 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
               aria-label={t('taskGroups.toggle', { name: row.name })} aria-expanded={isOpen} onClick={() => toggle(row.id)}
               title={row.path}>
               <AccordionChevron open={isOpen} reduceMotion={reduceMotion} />
-              {isOpen ? <FolderOpen className="text-amber-500 size-5 shrink-0" /> : <Folder className="text-amber-500 size-5 shrink-0" />}
+              {isOpen ? <FolderOpen className="group-color-folder-icon size-5 shrink-0" /> : <Folder className="group-color-folder-icon size-5 shrink-0" />}
               <span className="min-w-0 flex-1 truncate text-sm font-semibold">{row.name}</span>
               <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs tabular-nums">{row.totalTaskCount}</span>
               <Progress total={row.totalTaskCount} completed={row.totalDoneCount} />
@@ -474,7 +545,7 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
             </span>
             <GroupMenu canUp={!filtering && i>0} canDown={!filtering && i<siblings.length-1}
               onCreate={() => startCreate(row.id)} onNewTask={() => onNewTask(row.id)}
-              onRename={() => startRename(row)} onMove={() => startMove(row)}
+              onRename={() => startRename(row)} onMove={() => startMove(row)} onColor={() => startColor(row)}
               onReorder={direction => swap(row, direction)} onDelete={() => setDeleting(row)} />
           </div>
           <AccordionPanel open={isOpen} reduceMotion={reduceMotion}
@@ -509,7 +580,11 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
             selectedIds={selectedIds} onToggle={toggleTask} emptyIsGroup={false} knownCount={query.data?.ungroupedCount ?? 0} />
         </AccordionPanel>
       </div>}
-    </div>
+    </div>}
+    <TaskGroupColorDialog group={colorGroup} value={colorDraft} onChange={setColorDraft}
+      parentColor={rows.find(row => row.id === colorGroup?.parentGroupId)?.effectiveColor ?? DEFAULT_GROUP_COLOR}
+      busy={actions.update.isPending} onClose={() => setColorGroupId(null)}
+      onSave={() => { if (colorGroup) actions.update.mutate({ listId, id: colorGroup.id, color: colorDraft }, { onSuccess: () => setColorGroupId(null), onError: () => toast.error(t('taskGroups.colorSaveError')) }) }} />
     <Dialog open={dialog !== null} onOpenChange={open => { if (!open) setDialog(null) }}>
       <DialogContent variant="modal" closeLabel={t('common.close')}>
         <DialogTitle>{t(dialog === 'new' ? 'taskGroups.addGroup' : dialog === 'rename' ? 'taskGroups.rename' : 'taskGroups.moveGroup')}</DialogTitle>
@@ -570,4 +645,5 @@ export function TaskGroupsWorkspace({ listId, filters, onOpenTask, onOpenDiscuss
       }} />
   </section>
 }
+
 

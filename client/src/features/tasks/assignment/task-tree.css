@@ -1,0 +1,278 @@
+/* Native DOM nodes stay accessible and reuse the existing task controls. The
+   content sizes itself from real card dimensions; no guessed node coordinates. */
+.task-tree-panel {
+  --tree-line: color-mix(in oklab, var(--primary) 34%, var(--border));
+  --tree-gap: 30px;
+  --tree-rail: 25px;
+  --rail-color: var(--primary);
+  --group-color: #287BC1;
+}
+.task-tree-viewport {
+  background-color: color-mix(in oklab, var(--primary) 2.5%, var(--background));
+  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 10%, transparent) 0.8px, transparent 0.8px);
+  background-size: 22px 22px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  cursor: grab;
+  overflow-anchor: none;
+}
+.task-tree-viewport.task-tree-dragging { cursor: grabbing; user-select: none; }
+.task-tree-stage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 100%;
+  min-height: 100%;
+  width: max-content;
+  padding: 30px 30px 44px;
+}
+.task-tree-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  flex: none;
+}
+.task-tree-root {
+  width: 320px;
+  padding: 15px 16px;
+  border-radius: 15px;
+  background: linear-gradient(125deg, color-mix(in oklab, var(--primary) 84%, #122c4b), var(--primary));
+  color: var(--primary-foreground);
+  box-shadow: 0 7px 20px color-mix(in oklab, var(--primary) 23%, transparent);
+  cursor: default;
+}
+.task-tree-branch-content {
+  width: max-content;
+  flex: none;
+  overflow: hidden;
+}
+.task-tree-children {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: max-content;
+  list-style: none;
+  margin: 0;
+  padding: var(--tree-rail) 0 0;
+  gap: 0;
+}
+.task-tree-children::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: var(--tree-rail);
+  border-left: 2px solid color-mix(in oklab, var(--rail-color) 55%, var(--border));
+  pointer-events: none;
+  transition: border-color 180ms ease;
+}
+.task-tree-branch {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--tree-rail) calc(var(--tree-gap) / 2) 0;
+  animation: task-tree-appear 180ms ease-out both;
+}
+.task-tree-branch::before, .task-tree-branch::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: var(--tree-rail);
+  border-top: 2px solid color-mix(in oklab, var(--rail-color) 55%, var(--border));
+  pointer-events: none;
+  transition: border-color 180ms ease;
+}
+.task-tree-branch::before { inset-inline-start: 0; }
+.task-tree-branch::after { inset-inline-end: 0; border-inline-start: 2px solid color-mix(in oklab, var(--group-color) 65%, var(--border)); }
+.task-tree-branch:first-child::after { border-start-start-radius: 8px; }
+.task-tree-branch:last-child::before { border-start-end-radius: 8px; }
+.task-tree-branch:last-child::after { border-start-start-radius: 0; }
+.task-tree-branch:has(> .task-tree-card:hover)::after { border-inline-start-color: var(--group-color); }
+.task-tree-branch:has(> .task-tree-card:hover) > .task-tree-branch-content > .task-tree-children::before { border-left-color: var(--group-color); }
+.task-tree-branch:first-child::before, .task-tree-branch:last-child::after { border-top-color: transparent; }
+.task-tree-branch:only-child::before, .task-tree-branch:only-child::after { border-top-color: transparent; border-radius: 0; }
+.task-tree-card {
+  box-sizing: border-box;
+  width: 336px;
+  flex: none;
+  background: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid color-mix(in oklab, var(--group-color) 25%, var(--border));
+  border-radius: 14px;
+  box-shadow: 0 3px 10px color-mix(in oklab, var(--foreground) 5%, transparent), 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
+  cursor: default;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.task-tree-card:hover, .task-tree-card:focus-within {
+  border-color: color-mix(in oklab, var(--group-color) 70%, var(--border));
+  box-shadow: 0 5px 18px color-mix(in oklab, var(--group-color) 16%, transparent);
+}
+.task-tree-top-card { border-color: color-mix(in oklab, var(--group-color) 44%, var(--border)); }
+.task-tree-ungrouped { --group-color: #64748B; border-style: dashed; }
+.task-tree-progress-track { background: color-mix(in oklab, var(--group-color) 13%, var(--muted)); }
+.task-tree-card > .task-tree-group-header { border-block-start: 3px solid var(--group-color); }
+.task-tree-top-card > .task-tree-group-header { border-block-start-width: 4px; }
+.task-tree-card > .task-tree-section > div > button > svg:first-child, .task-tree-card > .task-tree-subgroups > button > svg:first-child { color: color-mix(in oklab, var(--group-color) 78%, var(--foreground)); }
+:is(.task-tree-section > div, .task-tree-subgroups) > button[aria-expanded] { transition: background-color 180ms ease; }
+:is(.task-tree-section > div, .task-tree-subgroups) > button[aria-expanded]:hover { background: color-mix(in oklab, var(--group-color) 7%, var(--card)); }
+:is(.task-tree-section > div, .task-tree-subgroups) > button[aria-expanded] > span:last-of-type { background: color-mix(in oklab, var(--group-color) 12%, var(--card)); color: var(--foreground); }
+@keyframes task-tree-appear { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .task-tree-branch { animation: none; }
+  .task-tree-card { transition: none; }
+}
+
+/* Only Tree View uses bounded task lists; the folder accordion is unchanged. */
+.task-tree-task-scroll {
+  max-height: 264px;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding-inline-end: 3px;
+  border-radius: 8px;
+  cursor: default;
+}
+.task-tree-task-scroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.task-tree-task-list {
+  display: grid;
+  gap: 6px;
+  padding: 2px;
+}
+.task-tree-task-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 60px;
+  grid-template-rows: 30px 28px;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.task-tree-task-row:hover, .task-tree-task-row:focus-within {
+  background: color-mix(in oklab, var(--primary) 3%, var(--card));
+  border-color: color-mix(in oklab, var(--primary) 32%, var(--border));
+}
+.task-tree-task-select { grid-column: 1; grid-row: 1; display: grid; place-items: center; }
+.task-tree-task-open { grid-column: 2; grid-row: 1; min-width: 0; height: 30px; display: flex; align-items: center; }
+.task-tree-task-title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.task-tree-task-actions {
+  grid-column: 3;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 28px 28px;
+  gap: 4px;
+  align-items: center;
+}
+.task-tree-task-discussion, .task-tree-task-menu { display: grid; place-items: center; width: 28px; height: 28px; }
+.task-tree-task-actions > div > button { width: 28px; height: 28px; padding: 0; flex: none; }
+.task-tree-task-actions > div > button > svg { width: 15px; height: 15px; }
+/* Keep unread counts inside the reserved action lane, away from the adjacent menu. */
+.task-tree-task-discussion > button > span { inset-inline-end: -2px; top: -3px; min-width: 15px; height: 15px; padding-inline: 2px; font-size: 9px; }
+.task-tree-task-details {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) 81px 52px;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+  border-top: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+  padding-top: 3px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.task-tree-task-meta-slot { display: flex; align-items: center; min-width: 0; height: 24px; }
+.task-tree-task-status { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 6px; border-radius: 5px; font-size: 11px; line-height: 16px; }
+.task-tree-task-priority { max-width: 100%; white-space: nowrap; }
+.task-tree-task-priority > span:first-child { width: 8px; height: 8px; }
+.task-tree-task-date { gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.task-tree-task-team-slot { min-width: 0; display: flex; justify-content: end; align-items: center; height: 24px; }
+.task-tree-task-team { min-width: 0; max-width: 100%; }
+.task-tree-task-team button { height: 24px; }
+@media (prefers-reduced-motion: reduce) {
+  .task-tree-task-row { transition: none; }
+}
+
+/* The group header is one large keyboard-accessible target; the menu remains
+   independently clickable above it, and task/subgroup controls are outside it. */
+.task-tree-group-header {
+  border-radius: 13px 13px 0 0;
+  background: color-mix(in oklab, var(--group-color) 7%, var(--card));
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.task-tree-top-card > .task-tree-group-header { background: color-mix(in oklab, var(--group-color) 13%, var(--card)); }
+.task-tree-group-header-toggle:hover { background: color-mix(in oklab, var(--group-color) 13%, var(--card)); }
+.group-color-icon { background: color-mix(in oklab, var(--group-color) 17%, var(--card)); color: color-mix(in oklab, var(--group-color) 74%, var(--foreground)); transition: background-color 180ms ease, color 180ms ease; }
+.task-tree-focus-button { color: var(--muted-foreground); }
+.task-tree-focus-button:hover { color: var(--foreground); background: color-mix(in oklab, var(--group-color) 14%, var(--card)); }
+.task-tree-header-hitbox {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%;
+  margin: 0 !important; padding: 0; border: 0; background: transparent;
+  border-radius: 11px 11px 0 0; cursor: pointer;
+}
+.task-tree-header-hitbox:focus-visible { outline: 2px solid color-mix(in oklab, var(--group-color) 80%, var(--foreground)); outline-offset: -4px; }
+.task-tree-top-card > .task-tree-group-header-toggle:hover { background: color-mix(in oklab, var(--group-color) 18%, var(--card)); }
+.task-tree-focused-root, .task-tree-focused-root > .task-tree-branch { padding-top: 0; }
+.task-tree-focused-root::before, .task-tree-focused-root > .task-tree-branch::before, .task-tree-focused-root > .task-tree-branch::after { display: none; }
+.task-tree-focus-bar nav { overflow-wrap: anywhere; }
+.task-tree-minimap {
+  position: absolute; inset-inline-end: 16px; bottom: 16px; z-index: 15;
+  width: 192px; max-width: 42%; border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border)); border-radius: 13px;
+  background: var(--card); color: var(--foreground);
+  box-shadow: 0 5px 18px color-mix(in oklab, var(--foreground) 12%, transparent);
+  overflow: hidden; user-select: none;
+}
+.task-tree-minimap-svg { display: block; width: 100%; height: auto; aspect-ratio: 180 / 112; cursor: crosshair; touch-action: none; }
+.task-tree-minimap-svg:active { cursor: grabbing; }
+.task-tree-minimap-svg:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.task-tree-minimap-edge { fill: none; stroke: var(--tree-line); stroke-width: .7; }
+.task-tree-minimap-node { fill: color-mix(in oklab, var(--primary) 24%, var(--muted)); stroke: var(--tree-line); stroke-width: .5; }
+.task-tree-minimap-root { fill: var(--primary); }
+.task-tree-minimap-window { fill: color-mix(in oklab, var(--primary) 9%, transparent); stroke: var(--primary); stroke-width: 1.5; }
+@media (max-width: 639px) { .task-tree-minimap { width: 140px; inset-inline-end: 12px; bottom: 12px; } }
+@media (prefers-reduced-motion: reduce) { .task-tree-group-header { transition: none; } }
+
+/* Same effective group color in the folder view and color editor. */
+.group-color-folder, .group-color-preview {
+  background: color-mix(in oklab, var(--group-color) 7%, var(--card));
+  border-color: color-mix(in oklab, var(--group-color) 27%, var(--border));
+  border-inline-start: 3px solid var(--group-color);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.group-color-folder:hover { background: color-mix(in oklab, var(--group-color) 12%, var(--card)); }
+.group-color-folder-icon { color: color-mix(in oklab, var(--group-color) 80%, var(--foreground)); transition: color 180ms ease; }
+.group-color-option { transition: border-color 180ms ease, background-color 180ms ease; }
+.group-color-option:hover:not(:disabled) { background: var(--muted); }
+.group-color-swatch { transition: box-shadow 180ms ease; }
+.group-color-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ring); }
+.group-color-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) {
+  .group-color-folder, .group-color-folder-icon, .group-color-preview, .group-color-option, .group-color-swatch, .group-color-icon,
+  .task-tree-group-header, .task-tree-card, .task-tree-section button, .task-tree-subgroups button,
+  .task-tree-branch::before, .task-tree-branch::after, .task-tree-children::before { transition: none !important; }
+}

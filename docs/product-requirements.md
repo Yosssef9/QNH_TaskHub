@@ -52,6 +52,15 @@ The product should feel simple enough to use without documentation. The Arabic d
 - Normal lists and their tasks contain no KPI scoring or target fields.
 - Normal tasks cannot be moved into a KPI in the current scope.
 
+### Task list presentation
+
+- All Tasks, Grouped View and graphical Tree View are alternative presentations of the same normal list, not separate workspaces or copies. The selected layout is remembered locally per list.
+- Tree View uses the existing owner-scoped task-group hierarchy, group IDs, task mutations, task editor, details and assignment policies. The visible list root is presentation-only; no organizational department or manager entity is created.
+- A group can contain both direct tasks and child groups. Direct tasks are independently expandable and lazily loaded through the existing paginated group task query. In Tree View, all fetched tasks are shown in a bounded, independently scrollable panel; further pages load automatically near its bottom, including for Ungrouped Tasks. Descendants appear as connected branches. Counts and progress reuse the server's filtered direct/descendant totals. Ungrouped tasks are available separately.
+- Tree View group headers toggle child branches independently from direct task panels and action menus. Focus on group temporarily isolates the chosen group and its descendants, shows its original path, scopes expand/collapse controls to that branch, and restores the previous full-tree zoom and scroll position on return (subject to current canvas bounds). The minimap represents the currently rendered canvas and supports pointer or keyboard navigation; it can be hidden. These controls are presentation only and do not change ownership or task relationships.
+- Task Groups store an optional owner-scoped color override (`TM_task_groups.color`, migration 074). NULL inherits the nearest explicit ancestor color, or the default TaskHub group blue at the root. Folder and Tree View compute the same effective color from the existing hierarchy; no descendant color is copied into storage. Reparenting and deleting a parent recalculate inherited colors while preserving explicit overrides. Both views share the Change color dialog and API, including the reset-to-inherit operation. Tree branch styling and minimap colors follow the effective color; completion progress remains semantic green. The group header focus button is a presentation-only shortcut to the existing branch focus action.
+- Group operations in either view have identical effects, including the existing deletion rule that promotes direct tasks and child groups to the deleted group's parent. Existing privacy, access and assignment rules remain unchanged.
+
 ## KPIs
 
 - KPIs are private, user-created reusable templates held in the KPI Library.
@@ -555,4 +564,5 @@ User-authored email templates are not planned. Users customize delivery preferen
 ## General Task Assignment — Phase 1 backend foundation (migration 048)
 
 This explicitly approved exception permits one optional main assignee for a normal Task and one optional assignee per subtask; a child with no explicit assignee inherits main-assignee responsibility (or creator responsibility when none). The creator retains task and all-child visibility. A named executor sees the parent context, aggregate progress and **only** their own assigned children, attachments and child-specific audit entries. Main-task Completion Summary and per-subtask Work Notes are optional. All non-deleted children completed automatically completes the parent for normal/Meeting tasks, but KPI calculations stay unchanged; manual parent completion is blocked while children remain unfinished. Existing Meeting Action Items keep their Meeting-specific access model. UI and unified source filtering arrive in Phase 2. See `docs/GLOBAL_TASK_ASSIGNMENT_PHASE1.md`.
+
 

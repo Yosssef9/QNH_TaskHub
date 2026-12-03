@@ -4,6 +4,7 @@ import {
   Check,
   Circle,
   Clock3,
+  Network,
   Pencil,
   Plus,
   Share2,
@@ -81,6 +82,7 @@ import { TaskTagFilter } from '../tags/TaskTagFilter'
 import { TaskTypeFilterSelect } from './TaskTypeFilterSelect'
 import { TaskTeamIndicator } from './TaskTeamIndicator'
 import { TaskGroupsWorkspace } from '../assignment/TaskGroupsWorkspace'
+import { useTaskListLayout } from '../assignment/use-task-list-layout'
 import { useTaskGroups } from '../assignment/use-task-groups'
 import { buildGroupTree } from '../assignment/task-groups.tree'
 import { TaskDueIndicator, TaskPriorityIndicator } from './TaskSelectIndicators'
@@ -182,7 +184,7 @@ export function TaskList({ listId, lists, instance, cycle, cycles }: Props) {
   const [sortBy, setSortBy] = useState<TaskSortField>('createdAt')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
   const [groupBy, setGroupBy] = useState<TaskListGroupBy>('NONE')
-  const [taskLayout,setTaskLayout] = useState<'GROUPED'|'ALL'>('ALL')
+  const [taskLayout,setTaskLayout] = useTaskListLayout(listId ?? null)
   const [initialGroupId,setInitialGroupId] = useState<number|null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -695,14 +697,16 @@ export function TaskList({ listId, lists, instance, cycle, cycles }: Props) {
 
       {!isKpiMode ? (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('taskGroups.layout')}>
-          <Button size="sm" variant={taskLayout==='GROUPED'?'default':'outline'} onClick={()=>setTaskLayout('GROUPED')}>{t('taskGroups.groupedView')}</Button>
-          <Button size="sm" variant={taskLayout==='ALL'?'default':'outline'} onClick={()=>setTaskLayout('ALL')}>{t('taskGroups.allTasks')}</Button>
+          <Button size="sm" variant={taskLayout==='GROUPED'?'default':'outline'} onClick={()=>setTaskLayout('GROUPED')} aria-pressed={taskLayout==='GROUPED'}>{t('taskGroups.groupedView')}</Button>
+          <Button size="sm" variant={taskLayout==='ALL'?'default':'outline'} onClick={()=>setTaskLayout('ALL')} aria-pressed={taskLayout==='ALL'}>{t('taskGroups.allTasks')}</Button>
+          <Button size="sm" variant={taskLayout==='TREE'?'default':'outline'} onClick={()=>setTaskLayout('TREE')} aria-pressed={taskLayout==='TREE'}><Network className="size-4" />{t('taskGroups.treeView')}</Button>
           {groupsQuery.data?.groups.length ? <span className="text-muted-foreground text-xs">{groupsQuery.data.groups.length} {t('taskGroups.title')}</span>:null}
         </div>
       ):null}
 
-      {!isKpiMode && taskLayout==='GROUPED' ? (
-        <TaskGroupsWorkspace listId={listId!}
+      {!isKpiMode && taskLayout!=='ALL' ? (
+        <TaskGroupsWorkspace key={listId} listId={listId!} layout={taskLayout}
+          listName={lists?.find(item => Number(item.id) === listId)?.isDefault ? t('lists.myTasks') : lists?.find(item => Number(item.id) === listId)?.name ?? t('taskGroups.title')}
           filters={{search,...(status?{status}:{}),...(priority?{priority}:{}),due,taskType,
             ...(tagIds.length?{tagIds:tagIds.join(',')}:{}),tagMatch,
             sortBy,sortDirection,page:1,pageSize:20}}
@@ -1078,7 +1082,15 @@ export function TaskList({ listId, lists, instance, cycle, cycles }: Props) {
       <ConfirmModal
         open={Boolean(deleting)}
         title={t('tasks.deleteTitle')}
-        message={t('tasks.deleteDescription', { title: deleting?.title })}
+        message={
+          <span title={deleting?.title}>
+            {t('tasks.deleteDescription', {
+              title: deleting && Array.from(deleting.title).length > 80
+                ? `${Array.from(deleting.title).slice(0, 80).join('')}…`
+                : deleting?.title,
+            })}
+          </span>
+        }
         confirmText={t('tasks.delete')}
         cancelText={t('common.cancel')}
         danger
@@ -1118,6 +1130,7 @@ export function TaskList({ listId, lists, instance, cycle, cycles }: Props) {
     </div>
   )
 }
+
 
 
 

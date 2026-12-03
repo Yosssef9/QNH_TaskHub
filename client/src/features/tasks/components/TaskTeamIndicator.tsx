@@ -27,10 +27,12 @@ interface Props {
   subtaskTotal?: number
   subtaskCompleted?: number
   compact?: boolean
+  /** A fixed-width roster summary for narrow task cards. The full roster stays in the popover. */
+  condensed?: boolean
   className?: string
 }
 
-export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted = 0, compact = false, className }: Props) {
+export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted = 0, compact = false, condensed = false, className }: Props) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
@@ -74,22 +76,32 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
     const query = search.trim().toLocaleLowerCase()
     return query ? roster.filter(user => `${user.userName} ${user.userCode} ${user.email ?? ''}`.toLocaleLowerCase().includes(query)) : roster
   }, [roster, search])
-  if (!roster.length && !hasTeam) return null
+  if (!roster.length && !hasTeam && !(condensed && teamCount > 0)) return null
 
   return (
-    <div className={cn('min-w-0 space-y-2', className)}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {hasTeam && !roster.length ? <span className="bg-primary/10 text-primary inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold">
+    <div className={cn('min-w-0', !condensed && 'space-y-2', className)}>
+      <div className={cn('flex min-w-0 items-center', condensed ? 'justify-end' : 'flex-wrap gap-2')}>
+        {teamCount > 0 && !roster.length && condensed ? <span className="text-muted-foreground inline-flex items-center gap-1 text-xs tabular-nums" title={t('tasks.teamCards.members', { count: teamCount })}><UsersRound className="size-3.5 shrink-0" aria-hidden="true" />{teamCount > 99 ? '99+' : teamCount}</span> : null}
+        {hasTeam && !roster.length && !condensed ? <span className="bg-primary/10 text-primary inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold">
           <UsersRound aria-hidden="true" className="size-3.5" />{t('tasks.teamCards.teamLabel', { count: teamCount })}
         </span> : null}
         {roster.length > 0 ? <Popover open={open} onOpenChange={handleOpenChange}>
           <PopoverTrigger asChild>
-            <button type="button" className="hover:bg-muted focus-visible:ring-ring inline-flex min-w-0 flex-wrap items-center gap-1 rounded-lg px-1 py-1 text-start transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            <button type="button" className={cn('hover:bg-muted focus-visible:ring-ring inline-flex min-w-0 items-center rounded-lg text-start transition-colors focus-visible:ring-2 focus-visible:outline-none', condensed ? 'h-7 max-w-full flex-nowrap justify-center gap-1 px-1' : 'flex-wrap gap-1 px-1 py-1')}
+              title={condensed ? (roster.length === 1 ? roster[0]!.userName : t('tasks.teamCards.members', { count: teamCount })) : undefined}
               aria-label={t('tasks.teamCards.viewTeam')}
               onPointerEnter={startHover}
               onPointerLeave={stopHover}
               onFocus={() => { cancelTimers(); setOpen(true) }}
               onClick={event => { event.preventDefault(); event.stopPropagation(); cancelTimers(); setOpen(true) }}>
+              {condensed ? (
+                teamCount > 1 || roster.length > 1 ? <span className="text-muted-foreground inline-flex min-w-0 items-center gap-1 text-[11px] font-medium tabular-nums">
+                  <UsersRound aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span className="truncate">{teamCount > 99 ? '99+' : teamCount}</span>
+                </span> : <span className="bg-muted text-foreground grid size-6 shrink-0 place-items-center rounded-full border text-[10px] font-bold uppercase" title={roster[0]!.userName}>
+                  {roster[0]!.userName.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('') || <UserRound className="size-3.5" />}
+                </span>
+              ) : <>
               {hasTeam ? <span className="bg-primary/10 text-primary me-1 inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold">
                 <UsersRound aria-hidden="true" className="size-3.5" />{t('tasks.teamCards.teamLabel', { count: teamCount })}
               </span> : null}
@@ -102,6 +114,7 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
               {!compact ? <span className="text-muted-foreground ms-1 max-w-44 truncate text-xs">
                 {roster.length === 1 ? roster[0]!.userName : t('tasks.teamCards.members', { count: teamCount })}
               </span> : null}
+              </>}
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" sideOffset={8} className="w-[min(22rem,calc(100vw-2rem))] p-3"
@@ -111,6 +124,7 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
               <span className="text-sm font-semibold">{t('tasks.teamCards.roster')}</span>
               <span className="text-muted-foreground text-xs">{t('tasks.teamCards.members', { count: teamCount })}</span>
             </div>
+            {condensed && hasTeam && <p className="text-muted-foreground mb-2 text-xs">{mainCount > 0 ? t('tasks.teamCards.mainProgress', { completed: mainDone, total: mainCount }) : t('tasks.teamCards.subtasksOnly')}</p>}
             {roster.length > 4 ? <div className="relative mb-3">
               <Search className="text-muted-foreground pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2" aria-hidden="true" />
               <input className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border ps-9 pe-3 text-sm outline-none focus-visible:ring-2" aria-label={t('tasks.teamCards.search')} placeholder={t('tasks.teamCards.search')} value={search} onChange={event => setSearch(event.target.value)}/>
@@ -130,15 +144,16 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
             <p className="text-muted-foreground mt-2 border-t pt-2 text-xs">{t('tasks.teamCards.privateHint')}</p>
           </PopoverContent>
         </Popover> : null}
-        {hasTeam && mainCount > 0 ? <span className="text-muted-foreground text-xs tabular-nums">{t('tasks.teamCards.mainProgress', { completed: mainDone, total: mainCount })}</span> : null}
-        {hasTeam && mainCount === 0 ? <span className="text-muted-foreground text-xs">{t('tasks.teamCards.subtasksOnly')}</span> : null}
+        {!condensed && hasTeam && mainCount > 0 ? <span className="text-muted-foreground text-xs tabular-nums">{t('tasks.teamCards.mainProgress', { completed: mainDone, total: mainCount })}</span> : null}
+        {!condensed && hasTeam && mainCount === 0 ? <span className="text-muted-foreground text-xs">{t('tasks.teamCards.subtasksOnly')}</span> : null}
       </div>
-      {hasTeam && !compact && mainCount > 0 ? (
+      {hasTeam && !compact && !condensed && mainCount > 0 ? (
         <div className="bg-muted h-1.5 max-w-sm overflow-hidden rounded-full" role="progressbar" aria-label={t('tasks.teamCards.mainProgress', { completed: mainDone, total: mainCount })} aria-valuenow={mainDone} aria-valuemin={0} aria-valuemax={mainCount}>
           <div className="bg-primary h-full rounded-full transition-[width] duration-300" style={{ width: `${Math.min(100, Math.round(mainDone / mainCount * 100))}%` }} />
         </div>
       ) : null}
-      {hasTeam && !compact && subtaskTotal > 0 ? <p className="text-muted-foreground text-xs">{t('tasks.teamCards.subtaskProgress', { completed: subtaskCompleted, total: subtaskTotal })}</p> : null}
+      {hasTeam && !compact && !condensed && subtaskTotal > 0 ? <p className="text-muted-foreground text-xs">{t('tasks.teamCards.subtaskProgress', { completed: subtaskCompleted, total: subtaskTotal })}</p> : null}
     </div>
   )
 }
+

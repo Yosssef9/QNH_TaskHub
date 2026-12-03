@@ -6,6 +6,36 @@ export const enTranslation = {
     saveFailed: 'Could not save expected finish date.', loadFailed: 'Could not load expected finish dates.',
   },
   taskGroups: {
+    changeColor: 'Change color', defaultColor: 'Default group color', inheritColor: 'Inherit parent color',
+    inheritColorHint: 'Automatically follow the branch color; custom descendants keep their colors.',
+    customColor: 'Custom color', colorPreview: 'Preview', colorSaveError: 'Unable to save group color.',
+    colors: { blue: 'Blue', teal: 'Teal', purple: 'Purple', amber: 'Amber', rose: 'Rose', slate: 'Slate', cyan: 'Cyan' },
+    treeExpandGroup: 'Expand {{name}}',
+    treeCollapseGroup: 'Collapse {{name}}',
+    treeFocusGroup: 'Focus on group',
+    treeBackToFull: 'Back to full tree',
+    treeFocusPath: 'Focused group path',
+    treeMinimap: 'Mini-map',
+    treeMinimapNavigate: 'Mini-map navigation. Click or drag, or use arrow keys to move the tree.',
+    treeView: 'Tree View',
+    treeDescription: 'Explore the same groups and tasks as a connected hierarchy.',
+    treeUngroupedTasks: 'Tasks',
+    treeDirectTasks: 'Tasks in this group', treeDirectTasksShort: 'Direct tasks',
+    treeSubgroups: 'Subgroups',
+    treeTotalTasks: '{{count}} total tasks',
+    treeMore: 'Show {{count}} more tasks',
+    treeExpandBranches: 'Expand branches',
+    treeClearSelection: 'Clear task selection',
+    treeZoomOut: 'Zoom out',
+    treeZoomIn: 'Zoom in',
+    treeResetZoom: 'Reset zoom to 100%',
+    treeFit: 'Fit tree to screen',
+    treeFullscreen: 'Full screen',
+    treeExitFullscreen: 'Exit full screen',
+    treeCanvas: 'Task tree canvas',
+    treeCanvasHint: 'Drag the background to pan · Ctrl + scroll to zoom',
+    treeSharedData: 'Same groups and tasks as Grouped View',
+
     markComplete: 'Mark complete', reopenTask: 'Reopen task',
     topLevel: 'Top-level group', nestedLevel: 'Level {{level}}',
     rootGroup: 'No parent group (Top-level)',
@@ -86,6 +116,7 @@ export const enTranslation = {
     close: 'Close',
     retry: 'Try again',
     loading: 'Loading…',
+    pleaseWait: 'Please wait…',
     save: 'Save',
     cancel: 'Cancel',
     edit: 'Edit',
@@ -4457,6 +4488,7 @@ export const enTranslation = {
     backHome: 'Back to home',
   },
 } as const
+
 
 
 

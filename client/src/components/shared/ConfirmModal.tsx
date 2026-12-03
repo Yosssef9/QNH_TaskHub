@@ -1,5 +1,6 @@
 import { AlertTriangle, Loader2, X } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import {
   AlertDialog,
@@ -40,6 +41,8 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const { t } = useTranslation()
+
   function handleConfirm(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault()
     onConfirm()
@@ -52,7 +55,7 @@ export function ConfirmModal({
         if (!nextOpen && !loading) onCancel()
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent className="grid-cols-1 [overflow-wrap:anywhere]">
         <AlertDialogCancel
           aria-label="Close confirmation dialog"
           disabled={loading}
@@ -71,7 +74,7 @@ export function ConfirmModal({
             >
               <AlertTriangle aria-hidden="true" className="size-5" />
             </span>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <AlertDialogTitle>{title}</AlertDialogTitle>
               <AlertDialogDescription className={cn(!message && 'sr-only')}>
                 {message ?? 'Confirm this action.'}
@@ -92,7 +95,7 @@ export function ConfirmModal({
             onClick={handleConfirm}
           >
             {loading ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
-            {loading ? 'Please wait…' : confirmText}
+            {loading ? t('common.pleaseWait') : confirmText}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

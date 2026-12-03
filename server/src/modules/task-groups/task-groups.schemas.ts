@@ -12,6 +12,7 @@ export const updateGroupBodySchema = z.object({
   name:z.string().trim().min(1).max(150).optional(),
   parentGroupId:z.number().int().positive().nullable().optional(),
   displayOrder:z.number().int().min(0).optional(),
+  color:z.string().length(7).regex(/^#[0-9a-fA-F]{6}$/).transform(value=>value.toUpperCase()).nullable().optional(),
 }).refine(v=>Object.keys(v).length>0,{message:'A group change is required.'});
 export const moveTaskGroupBodySchema = z.object({groupId:z.number().int().positive().nullable()});
 
@@ -25,3 +26,4 @@ export const taskGroupListQuerySchema = taskListQuerySchema.pick({
   tagIds: true, tagMatch: true, due: true,
 });
 export type TaskGroupListQuery = z.infer<typeof taskGroupListQuerySchema>;
+

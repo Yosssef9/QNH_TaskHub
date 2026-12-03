@@ -865,7 +865,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                       ) : null}
                     </div>
 
-                    <DialogTitle className={cn('mt-3 font-bold tracking-tight', collaborationActive ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl')}>
+                    <DialogTitle className={cn('mt-3 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] font-bold tracking-tight', collaborationActive ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl')}>
                       {query.data.task.title}
                     </DialogTitle>
                     <DialogDescription className={cn('text-muted-foreground mt-2 max-w-4xl text-sm leading-6', collaborationActive && 'sr-only')}>
@@ -1370,6 +1370,7 @@ function InfoRow({
     </div>
   )
 }
+
 
 
 

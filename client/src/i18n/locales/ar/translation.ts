@@ -6,6 +6,36 @@ export const arTranslation = {
     saveFailed: 'تعذر حفظ تاريخ الإنجاز المتوقع.', loadFailed: 'تعذر تحميل تواريخ الإنجاز المتوقعة.',
   },
   taskGroups: {
+    changeColor: 'تغيير اللون', defaultColor: 'لون المجموعة الافتراضي', inheritColor: 'وراثة لون المجموعة الأم',
+    inheritColorHint: 'يتبع لون الفرع تلقائياً مع الحفاظ على الألوان المخصصة للمجموعات الفرعية.',
+    customColor: 'لون مخصص', colorPreview: 'معاينة', colorSaveError: 'تعذر حفظ لون المجموعة.',
+    colors: { blue: 'أزرق', teal: 'أخضر مزرق', purple: 'بنفسجي', amber: 'كهرماني', rose: 'وردي', slate: 'رمادي', cyan: 'سماوي' },
+    treeExpandGroup: 'توسيع {{name}}',
+    treeCollapseGroup: 'طي {{name}}',
+    treeFocusGroup: 'التركيز على المجموعة',
+    treeBackToFull: 'العودة إلى الشجرة كاملة',
+    treeFocusPath: 'مسار المجموعة المحددة',
+    treeMinimap: 'الخريطة المصغرة',
+    treeMinimapNavigate: 'التنقل بالخريطة المصغرة. انقر أو اسحب أو استخدم مفاتيح الأسهم للتنقل في الشجرة.',
+    treeView: 'العرض الشجري',
+    treeDescription: 'استعرض نفس المجموعات والمهام في شجرة متفرعة.',
+    treeUngroupedTasks: 'المهام',
+    treeDirectTasks: 'المهام في هذه المجموعة', treeDirectTasksShort: 'المهام المباشرة',
+    treeSubgroups: 'المجموعات الفرعية',
+    treeTotalTasks: 'إجمالي المهام: {{count}}',
+    treeMore: 'عرض المزيد ({{count}} مهمة)',
+    treeExpandBranches: 'توسيع الفروع',
+    treeClearSelection: 'إلغاء تحديد المهام',
+    treeZoomOut: 'تصغير',
+    treeZoomIn: 'تكبير',
+    treeResetZoom: 'إعادة التكبير إلى 100%',
+    treeFit: 'ملاءمة الشجرة للشاشة',
+    treeFullscreen: 'ملء الشاشة',
+    treeExitFullscreen: 'الخروج من ملء الشاشة',
+    treeCanvas: 'مساحة عرض الشجرة',
+    treeCanvasHint: 'اسحب الخلفية للتنقل · Ctrl + التمرير للتكبير',
+    treeSharedData: 'نفس المجموعات والمهام الموجودة في عرض المجموعات',
+
     markComplete: 'إكمال المهمة', reopenTask: 'إعادة فتح المهمة',
     topLevel: 'مجموعة رئيسية', nestedLevel: 'المستوى {{level}}',
     rootGroup: 'بدون مجموعة رئيسية (مجموعة مستقلة)',
@@ -86,6 +116,7 @@ export const arTranslation = {
     close: 'إغلاق',
     retry: 'إعادة المحاولة',
     loading: 'جارٍ التحميل…',
+    pleaseWait: 'يرجى الانتظار…',
     save: 'حفظ',
     cancel: 'إلغاء',
     edit: 'تعديل',
@@ -4383,6 +4414,7 @@ export const arTranslation = {
     backHome: 'العودة إلى الرئيسية',
   },
 } as const
+
 
 
 

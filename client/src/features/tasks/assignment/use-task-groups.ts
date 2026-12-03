@@ -2,8 +2,11 @@ import { useMutation,useQuery,useQueryClient } from '@tanstack/react-query'
 import { createTaskGroup,deleteTaskGroup,bulkMoveTasks,getTaskGroups,moveTaskToGroup,reorderTaskGroups,updateTaskGroup } from './task-groups.api'
 import type { TaskGroupFilters } from './task-groups.api'
 
-export function useTaskGroups(listId:number|null, filters?:TaskGroupFilters){
-  return useQuery({queryKey:['task-groups',listId,filters ?? null],queryFn:()=>getTaskGroups(listId!,filters),enabled:listId!==null})
+export function useTaskGroups(listId:number|null, filters?:TaskGroupFilters, retainWhileFiltering = false){
+  return useQuery({queryKey:['task-groups',listId,filters ?? null],queryFn:()=>getTaskGroups(listId!,filters),enabled:listId!==null,
+    // Keep the diagram mounted while filters change, but never reuse another list's data.
+    placeholderData: (previous, previousQuery) => retainWhileFiltering && previousQuery?.queryKey[1] === listId ? previous : undefined,
+  })
 }
 export function useTaskGroupActions(){
   const client=useQueryClient()
@@ -23,3 +26,4 @@ export function useTaskGroupActions(){
     moveTask:useMutation({mutationFn:moveTaskToGroup,onSuccess:invalidate}),
   }
 }
+
