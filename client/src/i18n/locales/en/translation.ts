@@ -3757,6 +3757,7 @@ export const enTranslation = {
       addSummary: "Add summary",
       summaryImmutableHint: 'Authors can edit or remove their own summaries. All changes are kept in the audit history.',
       legacyNote: "Previous work notes",
+      historicalWorkNotes: "Previous work notes (read-only)",
       newNotePlaceholder: "Write a new work note…",
       addNote: "Add note",
       noteImmutableHint: "Each note is saved with its author and timestamp. Previous entries cannot be edited or deleted.",
@@ -4488,6 +4489,7 @@ export const enTranslation = {
     backHome: 'Back to home',
   },
 } as const
+
 
 
 

@@ -3693,6 +3693,7 @@ export const arTranslation = {
       addSummary: "إضافة ملخص الإنجاز",
       summaryImmutableHint: 'يمكن للكاتب تعديل ملخصاته أو حذفها، مع الاحتفاظ بجميع التغييرات في سجل النشاط.',
       legacyNote: "ملاحظات تنفيذ سابقة",
+      historicalWorkNotes: "ملاحظات التنفيذ السابقة (للقراءة فقط)",
       newNotePlaceholder: "اكتب ملاحظة تنفيذ جديدة…",
       addNote: "إضافة ملاحظة",
       noteImmutableHint: "تُحفظ كل ملاحظة باسم كاتبها وتاريخ إضافتها، ولا يمكن تعديل الملاحظات السابقة أو حذفها.",
@@ -4414,6 +4415,7 @@ export const arTranslation = {
     backHome: 'العودة إلى الرئيسية',
   },
 } as const
+
 
 
 

@@ -89,7 +89,8 @@ export const taskDetailsService = {
     ]);
     const completed = subtasks.filter((item) => item.isCompleted).length;
     const externalShare = Boolean(resolved.sharedPermission && actorUserId !== resolved.ownerUserId);
-    const isRestricted = (!!resolved.generalAssignment || !!resolved.context) && actorUserId !== resolved.ownerUserId;
+    const isRestricted = (!!resolved.generalAssignment || !!resolved.context || resolved.collaborationActive === true) &&
+      actorUserId !== resolved.ownerUserId;
     const ownIds = isRestricted && !externalShare ? new Set(resolved.collaborationActive
       ? await collaborationRepository.visibleChildIds(taskId,actorUserId)
       : await generalTaskAssignmentsRepository.visibleSubtaskIds(taskId, actorUserId)) : null;
@@ -99,6 +100,11 @@ export const taskDetailsService = {
       (!resolved.collaborationActive && ownIds.has(Number(item.subtaskId)))) : attachments;
     const activeCollaborativeAssignments = resolved.collaborationActive && isRestricted
       ? await collaborationRepository.activeAssignments(taskId) : [];
+    // Historical authored notes belong to the original author, not to the new team.
+    // A parent assignment, proxy grant or meeting-viewer role alone cannot expose them.
+    const ownCollaborativeNoteScopes = new Set(activeCollaborativeAssignments
+      .filter(member => member.isActive && member.assigneeUserId === actorUserId && member.subtaskId !== null)
+      .map(member => member.subtaskId));
     const collaborativeProxiedScopes=activeCollaborativeAssignments
       .filter(member=>member.proxyUserId===actorUserId);
     const hasOwnCollaborativeMainAssignment=activeCollaborativeAssignments.some(member=>
@@ -164,8 +170,11 @@ export const taskDetailsService = {
       proxyGrant:resolved.proxyGrant ?? null,
       capabilities: resolved.capabilities,
       subtasks: visibleSubtasks.map(subtask => ({...mapSubtask(subtask),
-        workNoteEntries: externalShare || (resolved.collaborationActive && isRestricted)
-          ? [] : workNoteEntries.filter(entry=>entry.subtaskId===Number(subtask.id)),
+        workNoteEntries: externalShare ? [] : workNoteEntries.filter(entry =>
+          entry.subtaskId === Number(subtask.id) &&
+          (!resolved.collaborationActive || actorUserId === resolved.ownerUserId ||
+            (resolved.capabilities.role === 'ASSIGNEE' && entry.authorUserId === actorUserId &&
+              ownCollaborativeNoteScopes.has(entry.subtaskId)))),
         ...(externalShare ? { assigneeUserId: null } : {}),
         ...(resolved.collaborationActive && isRestricted || externalShare ? {workNotes:null} : {})})),
       attachments: visibleAttachments.map(mapAttachment),
@@ -769,6 +778,7 @@ export const taskDetailsService = {
     await removeStoredAttachment(record.storageKey);
   },
 };
+
 
 
 

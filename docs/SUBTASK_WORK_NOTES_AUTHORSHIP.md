@@ -67,3 +67,16 @@ local project dependencies and QNHDB and are not claimed here.
 ## Amendment — 072
 
 After backing up QNHDB, apply `server/database/migrations/072_work_note_edit_delete_audit.sql` before deploying the edited frontend and backend. Authored entries gain Edit/Delete with confirmation; only the author with current task access may mutate them. Deleted entries are hidden from ordinary views, with original content retained in `TM_work_note_revisions`. Task activity records edit/delete events without exposing private note text. Previous migrations and legacy content are unchanged.
+
+## Collaborative conversion — historical visibility
+
+Activating collaboration does not move or rewrite authored subtask notes. The task
+owner can read the original history for each child. A current directly assigned
+child executor can read their own authored historical notes for that child; a
+new teammate, proxy for another author, share-only user, or meeting viewer does
+not gain access to another person's historical notes. A revoked child assignment
+does not retain access. Unattributed legacy text remains owner-only in collaborative
+mode. Historical notes are displayed read-only in the collaborative child panel
+using the same note renderer as ordinary tasks. The existing collaborative
+composer and edit/delete endpoints are unchanged; the old note mutation endpoints
+remain disabled in collaborative mode. No migration or data transfer is required.

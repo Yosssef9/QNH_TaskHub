@@ -64,6 +64,7 @@ import { TASK_STATUSES } from '../types/task.types'
 import type { Subtask, TaskAttachment, TaskStatus, TaskCompletionSummaryEntry } from '../types/task.types'
 import { AttachmentPreviewDialog } from './AttachmentPreviewDialog'
 import { SubtaskEditorDialog } from './SubtaskEditorDialog'
+import { SubtaskWorkNotes } from './SubtaskWorkNotes'
 import { WorkNoteEntryActions } from './WorkNoteEntryActions'
 import { TaskAttachmentList } from './TaskAttachmentList'
 import { TaskDueIndicator, TaskPriorityIndicator } from './TaskSelectIndicators'
@@ -169,58 +170,6 @@ function CompletionSummaryHistory({ legacy, entries, actorId, canAdd, pending, o
           }}>{t('tasks.assignment.addSummary')}</Button>
       </div>
       <p className="text-muted-foreground text-xs">{t('tasks.assignment.summaryImmutableHint')}</p>
-    </div> : null}
-  </div>
-}
-
-/** Legacy shared notes remain read-only; authored entries support audited corrections. */
-function SubtaskWorkNotes({ item, actorId, canAdd, pending, onAdd, onEdit, onDelete }: {
-  item: Subtask
-  actorId: number | null
-  canAdd: boolean
-  pending: boolean
-  onEdit: (noteId:number,editVersion:number,text:string,done:()=>void)=>void
-  onDelete: (noteId:number,editVersion:number,done:()=>void)=>void
-  onAdd: (value: string, onSuccess: () => void) => void
-}) {
-  const { t, i18n } = useTranslation()
-  const [draft, setDraft] = useState('')
-  const entries = item.workNoteEntries ?? []
-  if (!item.workNotes && !entries.length && !canAdd) return null
-  return <div className="border-border/80 space-y-3 border-t px-4 py-3">
-    <p className="text-muted-foreground text-xs font-semibold">{t('tasks.assignment.workNotes')}</p>
-    {item.workNotes ? <div className="bg-muted/40 rounded-lg border p-3">
-      <p className="text-muted-foreground mb-1 text-xs">{t('tasks.assignment.legacyNote')}</p>
-      <p className="whitespace-pre-wrap break-words text-sm">{item.workNotes}</p>
-    </div> : null}
-    {entries.map(entry => <div key={entry.id} className="rounded-lg border p-3">
-      <div className="text-muted-foreground mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-foreground font-semibold">{entry.authorName}</span>
-        <span className="flex items-center gap-2">
-          <time dateTime={entry.createdAtUtc}>{new Date(entry.createdAtUtc).toLocaleString(i18n.language)}</time>
-          {entry.editedAtUtc ? <span>{t('tasks.workNoteActions.edited')}</span> : null}
-          {canAdd && actorId === entry.authorUserId ? <WorkNoteEntryActions
-            content={entry.content} editVersion={entry.editVersion} disabled={pending}
-            onEdit={(text,version,done)=>onEdit(entry.id,version,text,done)}
-            onDelete={(version,done)=>onDelete(entry.id,version,done)} /> : null}
-        </span>
-      </div>
-      <p className="whitespace-pre-wrap break-words text-sm">{entry.content}</p>
-    </div>)}
-    {canAdd ? <div className="space-y-2">
-      <Textarea rows={2} value={draft} maxLength={4000} disabled={pending}
-        placeholder={t('tasks.assignment.newNotePlaceholder')}
-        aria-label={t('tasks.assignment.newNotePlaceholder')}
-        onChange={event => setDraft(event.target.value)} />
-      <div className="flex justify-end">
-        <Button type="button" size="sm" disabled={pending || !draft.trim()}
-          onClick={() => {
-            const text = draft.trim()
-            if (!text) return
-            onAdd(text, () => setDraft(''))
-          }}>{t('tasks.assignment.addNote')}</Button>
-      </div>
-      <p className="text-muted-foreground text-xs">{t('tasks.workNoteActions.auditHint')}</p>
     </div> : null}
   </div>
 }
@@ -476,8 +425,8 @@ function SortableSubtaskRow({
             excludedUserIds={excludedAssigneeIds} />
         </div> : null}
         {proxyControl ? <div className="border-t px-4 py-3">{proxyControl}</div> : null}
-        <SubtaskWorkNotes key={item.id} item={item} actorId={actorId} canAdd={canEditNotes}
-          pending={notesPending} onAdd={onSaveNotes} onEdit={onEditNote} onDelete={onDeleteNote} />
+        <SubtaskWorkNotes key={item.id} item={item} actions={{ actorId, canAdd: canEditNotes,
+          pending: notesPending, onAdd: onSaveNotes, onEdit: onEditNote, onDelete: onDeleteNote }} />
         {attachments.length > 0 ? (
           <div className="border-border/80 bg-muted/25 border-t px-4 py-3 sm:ps-[6.75rem]">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
@@ -975,14 +924,17 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                       onError: () => toast.error(t('tasks.details.errors.reorder')),
                     })}
                     subtaskContent={childId => {
+                      const child = query.data.subtasks.find(item => item.id === childId)
                       const attachments = subtaskAttachments.get(childId) ?? []
-                      if (!attachments.length) return null
-                      return <div className="space-y-2 border-t pt-3">
-                        <p className="text-sm font-semibold">{t('tasks.details.subtaskFiles')}</p>
-                        <TaskAttachmentList compact attachments={attachments} readOnly={false}
-                          canDelete={canDeleteAttachment} onOpen={setPreviewAttachment}
-                          onDownload={item => void download(item)} onDelete={removeAttachment} />
-                      </div>
+                      return <>
+                        {child && <SubtaskWorkNotes key={child.id} item={child} historical />}
+                        {attachments.length > 0 && <div className="space-y-2 border-t pt-3">
+                          <p className="text-sm font-semibold">{t('tasks.details.subtaskFiles')}</p>
+                          <TaskAttachmentList compact attachments={attachments} readOnly={false}
+                            canDelete={canDeleteAttachment} onOpen={setPreviewAttachment}
+                            onDownload={item => void download(item)} onDelete={removeAttachment} />
+                        </div>}
+                      </>
                     }}
                     discussionContent={<TaskDiscussions taskId={query.data.task.id} actorId={actorId} initialSubtaskId={focusSubtaskId} />}
                     discussionUnread={unreadDiscussions}
@@ -1370,6 +1322,7 @@ function InfoRow({
     </div>
   )
 }
+
 
 
 
