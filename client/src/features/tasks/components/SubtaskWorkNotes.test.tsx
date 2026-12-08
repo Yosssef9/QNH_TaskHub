@@ -44,8 +44,25 @@ describe('Subtask work note history',()=>{
     const textbox=screen.getByRole('textbox')
     fireEvent.change(textbox,{target:{value:' New note '}})
     fireEvent.click(screen.getByRole('button',{name:i18n.t('tasks.assignment.addNote')}))
-    expect(callbacks.onAdd).toHaveBeenCalledWith('New note',expect.any(Function))
+    expect(callbacks.onAdd).toHaveBeenCalledWith('New note',expect.any(Function),[])
     expect(screen.getByRole('button',{name:i18n.t('tasks.workNoteActions.edit')})).toBeInTheDocument()
     expect(screen.getByRole('button',{name:i18n.t('tasks.workNoteActions.delete')})).toBeInTheDocument()
+  })
+})
+
+
+
+describe('Attachments in a new subtask note',()=>{
+  it('passes all selected files with the comment and preserves the draft until success',()=>{
+    const callbacks=actions()
+    render(<SubtaskWorkNotes item={item} actions={callbacks} />)
+    const textbox=screen.getByRole('textbox')
+    fireEvent.change(textbox,{target:{value:'Work with evidence'}})
+    const files=[new File(['a'],'a.pdf'),new File(['b'],'b.txt')]
+    fireEvent.change(screen.getByLabelText(i18n.t('attachments.addToUpdate')),{target:{files}})
+    expect(screen.getByText('a.pdf')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('tasks.assignment.addNote')}))
+    expect(callbacks.onAdd).toHaveBeenCalledWith('Work with evidence',expect.any(Function),files)
+    expect(screen.getByText('b.txt')).toBeInTheDocument()
   })
 })

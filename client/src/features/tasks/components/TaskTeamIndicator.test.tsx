@@ -15,6 +15,9 @@ const summary = {
     {userId:802,userName:'Sara Saleh',userCode:'2206',email:'sara@qnhospital.com.sa',mainAssignee:false},
   ],
 }
+const searchableSummary = { ...summary, teamMemberCount: 5, teamRoster: [...summary.teamRoster,
+  {userId:803,userName:'Fifth Member',userCode:'2207',email:'fifth@example.test',mainAssignee:false},
+] }
 beforeEach(async()=>{await i18n.changeLanguage('en')})
 afterEach(async()=>{await i18n.changeLanguage('ar')})
 
@@ -40,7 +43,7 @@ describe('collaborative task card',()=>{
   })
   it('opens a searchable directory including user codes, emails, and main/subtask scope',async()=>{
     const user=userEvent.setup()
-    render(<TaskTeamIndicator summary={summary}/>)
+    render(<TaskTeamIndicator summary={searchableSummary}/>)
     await user.click(screen.getByRole('button',{name:'View assigned team'}))
     expect(await screen.findByText('Yasser Hamza')).toBeInTheDocument()
     expect(screen.getByText('Code: 2101 · Main task')).toBeInTheDocument()
@@ -50,11 +53,12 @@ describe('collaborative task card',()=>{
     expect(screen.queryByText('Yasser Hamza')).not.toBeInTheDocument()
   })
   it('opens when the team badge is hovered and keeps the roster searchable',async()=>{
-    render(<TaskTeamIndicator summary={summary}/>)
+    render(<TaskTeamIndicator summary={searchableSummary}/>)
     fireEvent.pointerEnter(screen.getByRole('button',{name:'View assigned team'}), {pointerType:'mouse'})
     expect(await screen.findByText('Yasser Hamza')).toBeInTheDocument()
     expect(screen.getByRole('textbox',{name:'Search name, code or email…'})).toBeInTheDocument()
   })
 
 })
+
 

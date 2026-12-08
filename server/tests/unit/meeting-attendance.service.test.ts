@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const workspaceRepository = vi.hoisted(() => ({
+  lockMeetingForContentMutation: vi.fn(),
   findAccessContext: vi.fn(),
   approvedStart: vi.fn(),
   findAttendanceParticipantForUpdate: vi.fn(),
@@ -231,3 +232,4 @@ describe("Meeting attendance", () => {
     );
   });
 });
+

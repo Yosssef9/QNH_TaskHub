@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { ListEditorDialog } from './ListEditorDialog'
 
 const mutations = vi.hoisted(() => ({
@@ -17,7 +18,7 @@ vi.mock('../hooks/use-lists', () => ({
 describe('ListEditorDialog', () => {
   it('validates the name and submits the controlled appearance values', async () => {
     const user = userEvent.setup()
-    render(<ListEditorDialog open onOpenChange={vi.fn()} />)
+    render(<TooltipProvider><ListEditorDialog open onOpenChange={vi.fn()} /></TooltipProvider>)
 
     await user.click(screen.getByRole('button', { name: 'حفظ' }))
     expect(await screen.findByText('اكتب اسماً للقائمة.')).toBeVisible()
@@ -34,3 +35,4 @@ describe('ListEditorDialog', () => {
     )
   })
 })
+

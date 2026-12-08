@@ -149,6 +149,8 @@ export interface TaskCompletionSummaryEntry {
 }
 
 export interface TaskAttachment {
+  completionSummaryEntryId?: number
+  subtaskWorkNoteEntryId?: number
   id: string
   taskId: number | null
   subtaskId: number | null
@@ -237,6 +239,7 @@ export interface TaskDetails {
   activity: TaskActivity[]
   progress: { completed: number; total: number; percentage: number }
 }
+
 
 
 

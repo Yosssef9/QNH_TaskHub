@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import { workUpdateBody } from './work-update-files'
 import type { ApiSuccessResponse } from '@/types/api.types'
 
 export interface CollaborativeMember {
@@ -17,7 +18,7 @@ export interface CollaborativeMember {
   assignedAtUtc: string
 }
 export interface CollaborativeNote {id:number;assignmentId:number;note:string;createdAtUtc:string;editedAtUtc:string|null;editVersion:number;authorUserId:number;authorName:string|null}
-export interface CollaborativeFile {id:string;assignmentId:number;originalFileName:string;mimeType:string;fileExtension:string;sizeBytes:number;uploadedAtUtc:string;uploadedByUserId:number;uploadedByName?:string|null}
+export interface CollaborativeFile {workEntryId?:number;id:string;assignmentId:number;originalFileName:string;mimeType:string;fileExtension:string;sizeBytes:number;uploadedAtUtc:string;uploadedByUserId:number;uploadedByName?:string|null}
 export interface CollaborativeMode {subtaskId:number;mode:'INHERIT'|'CUSTOM'}
 export interface CollaborativeProgress {scopeId:number|null;total:number;completed:number}
 export interface CollaborativeView {
@@ -41,8 +42,8 @@ export const collaborativeApi={
     apiClient.put<ApiSuccessResponse<CollaborativeView>>(`/collaboration/task/${taskId}/subtasks/${subtaskId}/assignees`,{mode,userIds})),
   setProxy:(assignmentId:number,proxyUserId:number|null)=>result(apiClient.put<ApiSuccessResponse<{assignmentId:number;proxyUserId:number|null}>>(
     `/collaboration/assignments/${assignmentId}/proxy`,{proxyUserId})),
-  addNote:(assignmentId:number,note:string)=>result(apiClient.post<ApiSuccessResponse<{assignmentId:number}>>(
-    `/collaboration/assignments/${assignmentId}/notes`,{note})),
+  addNote:(assignmentId:number,note:string,files:File[]=[])=>result(apiClient.post<ApiSuccessResponse<{assignmentId:number}>>(
+    `/collaboration/assignments/${assignmentId}/notes`,workUpdateBody('note',note,files),{timeout:120_000})),
   editNote:(assignmentId:number,noteId:number,editVersion:number,note:string)=>result(
     apiClient.put<ApiSuccessResponse<{assignmentId:number;noteId:number}>>(
       `/collaboration/assignments/${assignmentId}/notes/${noteId}`,{note,editVersion})),
@@ -67,5 +68,6 @@ export const collaborativeApi={
     finally{URL.revokeObjectURL(url)}
   },
 }
+
 
 

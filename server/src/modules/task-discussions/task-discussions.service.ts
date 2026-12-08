@@ -123,6 +123,7 @@ export const taskDiscussionsService={
         const taskId=Number(row.taskId),subtaskId=row.subtaskId===null?null:Number(row.subtaskId);
         lastScanned=Number(row.lastMessageId);
         const participantCount=await scopeAllowed(taskId,subtaskId);
+        if (participantCount===0) continue; // No current ACL: do not expose a preview.
         // Existing histories stay visible to their authorized viewer even if
         // the original team shrank to one user after the messages were sent.
         const counts=await pool.request().input('taskId',sql.BigInt,taskId)
@@ -784,5 +785,6 @@ export const taskDiscussionsService={
     return {buffer:await readAttachment(row.key),name:recoverAttachmentFileName(row.name),mime:row.mime};
   }
 };
+
 
 

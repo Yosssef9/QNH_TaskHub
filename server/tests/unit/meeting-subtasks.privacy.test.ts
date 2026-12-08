@@ -1,3 +1,4 @@
+import { mockNoAdditionalTaskGrants } from "../fixtures/legacy-task-access.fixture.js";
 import assert from "node:assert/strict";
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -15,6 +16,10 @@ const childOfViewer = 3001;
 const childOfMain = 3002;
 
 function setup() {
+  mockNoAdditionalTaskGrants();
+  vi.spyOn(generalTaskAssignmentsRepository, "findContext").mockResolvedValue(null);
+  vi.spyOn(generalTaskAssignmentsRepository, "listCompletionSummaryEntries").mockResolvedValue([]);
+  vi.spyOn(generalTaskAssignmentsRepository, "listWorkNoteEntries").mockResolvedValue([]);
   vi.spyOn(meetingActionItemsRepository, "findContext").mockResolvedValue(actionContext());
   vi.spyOn(meetingWorkspaceRepository, "findAccessContext").mockResolvedValue(meetingContext());
   vi.spyOn(authRepository, "findAccessProfile").mockResolvedValue(accessProfile());
@@ -75,4 +80,5 @@ describe("Meeting subtask executor privacy", () => {
     assert.deepEqual(details.subtasks.map(s => s.id), [childOfViewer, childOfMain]);
   });
 });
+
 

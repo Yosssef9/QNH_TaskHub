@@ -1,3 +1,4 @@
+import { taskProxiesRepository } from "../../src/modules/general-task-assignments/task-proxies.repository.js";
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, vi } from 'vitest';
 import { resolveTaskAccess } from '../../src/modules/meeting-action-items/meeting-action-items.access.js';
@@ -23,6 +24,7 @@ const task = taskRecord({
 
 afterEach(() => vi.restoreAllMocks());
 function setup(assigneeUserId: number | null = FIRST_ASSIGNEE) {
+  vi.spyOn(taskProxiesRepository, "isExecutor").mockResolvedValue(false);
   const transaction = {} as DatabaseTransaction;
   vi.spyOn(transactions, 'withTransaction').mockImplementation(async fn => fn(transaction));
   vi.spyOn(tasksRepository, 'findOwnedForUpdate').mockResolvedValue(task);
@@ -143,5 +145,27 @@ describe('Completion Summary author-only corrections', () => {
     vi.spyOn(repo,'reviseCompletionSummaryEntry').mockResolvedValue(null);
     await assert.rejects(generalTaskAssignmentsService.reviseCompletionSummary(FIRST_ASSIGNEE,TASK,55,0,'EDIT','A new text'),
       {statusCode:404,code:'COMPLETION_SUMMARY_NOT_FOUND'});
+  });
+});
+
+
+describe('Completion Summary authorization after acquiring the task lock', () => {
+  it('rejects a legacy save if collaborative conversion completed while waiting for the lock', async () => {
+    const { insert } = setup();
+    const initial = await resolveTaskAccess(FIRST_ASSIGNEE, TASK);
+    assert.ok(initial);
+    vi.mocked(resolveTaskAccess).mockResolvedValueOnce(initial).mockResolvedValueOnce({ ...initial, collaborationActive: true });
+    await assert.rejects(generalTaskAssignmentsService.saveCompletionSummary(FIRST_ASSIGNEE, TASK, 'Stale legacy form'),
+      { statusCode: 409, code: 'COLLABORATION_PRIVATE_NOTES' });
+    assert.equal(insert.mock.calls.length, 0);
+  });
+  it('rejects a legacy revision if access was revoked while waiting for the lock', async () => {
+    setup();
+    const initial = await resolveTaskAccess(FIRST_ASSIGNEE, TASK);
+    assert.ok(initial);
+    vi.mocked(resolveTaskAccess).mockResolvedValueOnce(initial).mockResolvedValueOnce(null);
+    const revision = vi.spyOn(repo, 'reviseCompletionSummaryEntry').mockResolvedValue(null);
+    await assert.rejects(generalTaskAssignmentsService.reviseCompletionSummary(FIRST_ASSIGNEE, TASK, 55, 0, 'EDIT', 'Stale form'), { statusCode: 404 });
+    assert.equal(revision.mock.calls.length, 0);
   });
 });

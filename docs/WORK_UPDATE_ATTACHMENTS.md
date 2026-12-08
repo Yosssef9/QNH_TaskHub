@@ -1,0 +1,25 @@
+# Work History Stabilization — Stage 02: work update attachments
+
+## Scope
+- A main completion summary, regular subtask work note, or individual collaborative work update may contain up to five optional files (10 MB each). Text remains required. Existing text-only JSON requests still work; new file requests use multipart with the original text field and repeated `files` fields.
+- The existing attachment tables and storage are reused. Migration 075 adds nullable links, filtered indexes and composite foreign keys matching the note, parent scope, author/uploader, and owner where applicable. Existing files remain general attachments, not guessed or copied. Existing Discussion message attachments are unchanged.
+- All new work-note and attachment metadata are written in the same transaction, after existing authorization. Staged files are cleaned up on pre-commit failure. If commit acknowledgement is ambiguous, retain the files to avoid destroying committed evidence; reconcile possible orphan files rather than blindly deleting them. A lost response can leave an ambiguous submission: refresh and check before manually resubmitting. No automatic idempotency key/retry protection is introduced.
+- Linked files use the current permissions of the existing note/assignment scope. A main-summary file must not become a general shared file after collaborative conversion. Files linked to a soft-deleted note remain in general attachments for authorized users; deletion of the note does not delete file bytes. Explicit attachment deletion retains the existing authorized workflow.
+- In the UI, linked files appear under their associated visible note, not also in the general attachment list. Unlinked legacy files remain accessible in their current sections. Authorized collaborative history is still combined as in Stage 01. Attachment drafts are cleared only on successful submission. Arabic and English labels are included.
+
+## Migration and deployment order
+This patch assumes the December 6 source snapshot including Stage 01. Apply to the development project first. Back up and verify the actual SQL Server development/test database, select it explicitly, and review/execute `server/database/migrations/075_link_work_update_attachments.sql` in SSMS before starting the updated backend. The script intentionally has no hardcoded USE statement; do not run it on production yet. New API reads depend on the added columns. The patch tool does not execute SQL. No old records are updated and no old files are moved. Do not drop new columns if links have been created; keep the additive schema on application rollback. Old versions do not know linked file visibility rules, so do not roll back to an old backend after linked files have been created without first addressing that authorization difference.
+
+## Verification gates (local/staging only)
+1. Run server and client `pnpm build` and `pnpm test`; inspect failures before continuing.
+2. Verify migration against a copy of SQL Server and compare pre/post counts and file paths; confirm all three foreign keys reject cross-scope or wrong-author links. Check actual proxy upload size limits and timeout; new multipart requests can contain up to 50 MiB of file bytes plus multipart overhead.
+3. Create a normal task summary, a normal subtask note, and collaborative main/subtask notes with two files each. Verify one note per successful save, correct associations, preview/download, independent general attachments and refresh persistence.
+4. Use owner, author, newly assigned colleague, proxy, share-only viewer and revoked/reassigned user accounts; verify unauthorized list/preview/download access is denied. Recheck production-derived task IDs 40 and 42 in a protected test copy and verify all Stage 01 data visibility acceptance cases.
+5. Test failed second file upload, database failure, invalid files, network interruption, note soft deletion, file deletion and explicit retry. Verify data preserved, no silent partial save, no unauthorized exposure. Refresh before retry if the response is lost.
+6. Complete Stage 03 UX unification and final regression/security/employee acceptance before any production deployment.
+
+## Validation performed in this environment
+28 changed/new TypeScript/TSX files transpiled with TypeScript syntax diagnostics (not full type checking). 13 isolated Node scenarios passed using mocked database/storage dependencies and real pure client helpers. Added Vitest regression tests for atomic file staging, work-update payloads, linked main-summary visibility and the subtask composer; full Vitest suite, full frontend/backend builds, SQL Server DDL/integration, browser UI and production acceptance not executed here. No dependencies added or migrations executed.
+
+## Deliberate scope limits
+Stage 02 supports attachments on new work updates. Existing general files are not automatically assigned to historical notes. Editing text retains the association; adding/reassigning files on an already-saved note is not included. Manual historical association and complete UX redesign are separate follow-up work. No unrelated module changes.

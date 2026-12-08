@@ -21,6 +21,8 @@ export interface SubtaskRecord {
 }
 
 export interface AttachmentRecord {
+  completionSummaryEntryId?: number | string | null;
+  subtaskWorkNoteEntryId?: number | string | null;
   id: string;
   taskId: number | string | null;
   subtaskId: number | string | null;
@@ -74,6 +76,8 @@ export interface Subtask {
 }
 
 export interface Attachment {
+  completionSummaryEntryId?: number;
+  subtaskWorkNoteEntryId?: number;
   id: string;
   taskId: number | null;
   subtaskId: number | null;
@@ -123,6 +127,7 @@ export interface TaskDetails {
   activity: TaskActivity[];
   progress: { completed: number; total: number; percentage: number };
 }
+
 
 
 

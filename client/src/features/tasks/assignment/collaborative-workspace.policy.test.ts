@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CollaborativeMember, CollaborativeView } from './collaboration.api'
-import { collaborativeScopeProgress, myCollaborativeAssignment, visibleCollaborativeSubmissions } from './collaborative-workspace.policy'
+import { collaborativeScopeProgress, myCollaborativeAssignment, myCollaborativeAssignments, visibleCollaborativeSubmissions } from './collaborative-workspace.policy'
 
 const make = (id: number, subtaskId: number | null, state: CollaborativeMember['state']='TODO'): CollaborativeMember => ({
   id, userId:id, taskId:1, subtaskId, userName:`User ${id}`, userCode:String(id), email:`${id}@example.test`,
@@ -28,3 +28,17 @@ describe('collaborative task workspace',()=>{
   })
 })
 
+
+
+
+describe('Multiple own and proxy assignments', () => {
+  it('returns all active assignments for this actor in the exact scope only', () => {
+    const own = make(1, null)
+    const proxy = { ...make(2, null), proxyUserId: 1 }
+    const removed = { ...make(3, null), proxyUserId: 1, isActive: false }
+    const sibling = { ...make(4, 11), proxyUserId: 1 }
+    const unrelated = make(5, null)
+    expect(myCollaborativeAssignments([own, proxy, removed, sibling, unrelated], 1, null).map(row => row.id)).toEqual([1, 2])
+    expect(myCollaborativeAssignments([own, proxy], null, null)).toEqual([])
+  })
+})

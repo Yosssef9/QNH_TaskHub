@@ -100,6 +100,11 @@ export const arTranslation = {
     loadError: 'تعذّر تحميل مجموعات أكواد الأصناف.',
   },
   attachments: {
+    addToUpdate: 'إرفاق ملفات بهذا التحديث',
+    updateLimits: 'حتى 5 ملفات، بحد أقصى 10 ميجابايت لكل ملف.',
+    updateInvalid: 'اختر حتى خمسة ملفات مدعومة وغير فارغة، بحد أقصى 10 ميجابايت لكل ملف.',
+    removeFromUpdate: 'إزالة {{name}} من المسودة',
+    addGeneralFile: 'إضافة مرفق عام',
     preview: 'معاينة المرفق', previewFile: 'معاينة {{name}}', downloadFile: 'تنزيل {{name}}',
     previewDescription: 'عرض المرفق بأمان دون مغادرة منصة المهام.',
     unavailable: 'المعاينة غير متاحة لهذا النوع من الملفات.',
@@ -3606,7 +3611,9 @@ export const arTranslation = {
       noAssignees: 'لا يوجد مكلفون نشطون.',
       noAssignment: 'ليس لديك إسناد فردي لهذه المهمة الفرعية.',
       creatorHelp: 'افتح تقدم الفريق لمراجعة عمل كل مكلف، أو إدارة المكلفين لتعديل الفريق.',
-      subtaskOnlyHelp: 'عملك مسند داخل مهمة فرعية. افتح المهام الفرعية للمتابعة.',
+      subtaskOnlyHelp: 'عملك مسند داخل إحدى المهام الفرعية أدناه.',
+      generalAttachments: 'المرفقات العامة',
+      generalAttachmentsHint: 'الملفات التي لا تظهر ضمن أحد تحديثات العمل المعروضة.',
       subtaskDetails: 'تفاصيل المهمة الفرعية',
       assignmentMethod: 'من سينفذ هذه المهمة الفرعية؟',
       inheritTeam: 'نفس مكلفي المهمة الرئيسية',
@@ -3694,6 +3701,7 @@ export const arTranslation = {
       summaryImmutableHint: 'يمكن للكاتب تعديل ملخصاته أو حذفها، مع الاحتفاظ بجميع التغييرات في سجل النشاط.',
       legacyNote: "ملاحظات تنفيذ سابقة",
       historicalWorkNotes: "ملاحظات التنفيذ السابقة (للقراءة فقط)",
+      historyReadOnly: 'سجل سابق للقراءة فقط',
       newNotePlaceholder: "اكتب ملاحظة تنفيذ جديدة…",
       addNote: "إضافة ملاحظة",
       noteImmutableHint: "تُحفظ كل ملاحظة باسم كاتبها وتاريخ إضافتها، ولا يمكن تعديل الملاحظات السابقة أو حذفها.",
@@ -4007,6 +4015,7 @@ export const arTranslation = {
       },
       errors: {
         subtask: 'تعذر حفظ تغيير المهمة الفرعية.',
+        subtaskHistory: 'تحتوي المهمة الفرعية على سجل عمل أو مرفقات أو مناقشات ولا يمكن حذفها.',
         subtaskDueDateRequired: 'أدخل تاريخ استحقاق لهذه المهمة الفرعية.',
         reorder: 'تعذر حفظ ترتيب المهام الفرعية.',
         attachment: 'تعذر حفظ تغيير المرفق.',
@@ -4415,6 +4424,8 @@ export const arTranslation = {
     backHome: 'العودة إلى الرئيسية',
   },
 } as const
+
+
 
 
 

@@ -29,9 +29,19 @@ describe("tasks mapper", () => {
       cancelledAtUtc: null,
       cancellationReason: null,
       deletedAtUtc: null,
+      completionSummary: null,
       isOverdue: false,
       subtaskTotal: 0,
       subtaskCompleted: 0,
+      actionMeetingId: null,
+      actionMeetingTitle: null,
+      actionAssigneeUserId: null,
+      actionAssigneeName: null,
+      actionAssignedByUserId: null,
+      actionAssignedByName: null,
+      actionAgendaItemId: null,
+      actionAgendaTitle: null,
+      actionAssignedAtUtc: null,
     });
 
     expect(mapped.id).toBe(21);
@@ -68,9 +78,19 @@ describe("tasks mapper", () => {
       cancelledAtUtc: null,
       cancellationReason: null,
       deletedAtUtc: null,
+      completionSummary: null,
       isOverdue: false,
       subtaskTotal: 0,
       subtaskCompleted: 0,
+      actionMeetingId: null,
+      actionMeetingTitle: null,
+      actionAssigneeUserId: null,
+      actionAssigneeName: null,
+      actionAssignedByUserId: null,
+      actionAssignedByName: null,
+      actionAgendaItemId: null,
+      actionAgendaTitle: null,
+      actionAssignedAtUtc: null,
     });
 
     expect(mapped.id).toBe(22);
@@ -81,3 +101,4 @@ describe("tasks mapper", () => {
     expect(mapped.isReadOnly).toBe(false);
   });
 });
+

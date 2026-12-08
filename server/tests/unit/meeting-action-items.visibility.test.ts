@@ -1,3 +1,4 @@
+import { mockNoAdditionalTaskGrants } from "../fixtures/legacy-task-access.fixture.js";
 import assert from "node:assert/strict";
 import { afterEach, describe, it, vi } from "vitest";
 import type { DatabaseTransaction } from "../../src/database/types.js";
@@ -14,6 +15,8 @@ import {
 } from "../fixtures/meeting-action-items.fixture.js";
 
 function arrange() {
+  mockNoAdditionalTaskGrants();
+  vi.spyOn(generalTaskAssignmentsRepository, "findContext").mockResolvedValue(null);
   return {
     relation: vi.spyOn(meetingActionItemsRepository, "findContext").mockResolvedValue(actionContext()),
     visible: vi.spyOn(generalTaskAssignmentsRepository, "visibleSubtaskIds").mockResolvedValue([]),
@@ -195,4 +198,5 @@ describe("Meeting Action Item read access", () => {
     assert.equal(await resolveTaskAccess(VIEWER, TASK), null);
   });
 });
+
 

@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
@@ -27,7 +26,7 @@ function allSourceFiles(directory: string): string[] {
 }
 
 function staticTranslationReferences(): Set<string> {
-  const sourceDirectory = fileURLToPath(new URL('../src/', import.meta.url))
+  const sourceDirectory = join(process.cwd(), 'src')
   const references = new Set<string>()
 
   for (const file of allSourceFiles(sourceDirectory)) {
@@ -87,3 +86,4 @@ describe('static UI translation references', () => {
     }
   })
 })
+

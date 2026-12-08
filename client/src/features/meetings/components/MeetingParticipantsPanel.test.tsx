@@ -61,7 +61,8 @@ describe('Participants scrolling layout contract', () => {
     const options = props(); options.meeting.organizerAttending = false; options.attendance = attendance.slice(1); options.meeting.participantCount = 30
     render(<MeetingParticipantsPanel {...options} />)
     expect(screen.queryByRole('combobox', { name: 'Attendance for Meeting Organizer' })).not.toBeInTheDocument()
-    expect(screen.getByText('Meeting Organizer')).toBeVisible()
+    expect(screen.getByText('Meeting Organizer', { selector: 'p' })).toBeVisible()
     expect(screen.getAllByRole('combobox')).toHaveLength(30)
   })
 })
+

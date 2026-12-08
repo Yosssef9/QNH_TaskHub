@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 
 import { env } from "../../config/env.js";
@@ -10,8 +10,17 @@ const root = path.resolve(env.ATTACHMENT_STORAGE_PATH);
 export async function storeAttachment(buffer: Buffer, extension: string): Promise<string> {
   await mkdir(root, { recursive: true });
   const key = `${randomUUID()}${extension}`;
-  await writeFile(path.join(root, key), buffer, { flag: "wx" });
-  return key;
+  const destination = path.join(root, key);
+  const handle = await open(destination, "wx");
+  try {
+    try { await handle.writeFile(buffer); }
+    finally { await handle.close(); }
+    return key;
+  } catch (error) {
+    // This call owns the newly created path; a failed exclusive open never enters here.
+    await removeStoredAttachment(key);
+    throw error;
+  }
 }
 
 function resolveKey(key: string): string {
@@ -46,3 +55,4 @@ export async function removeStoredAttachment(key: string): Promise<void> {
     /* Metadata remains the source of truth. */
   }
 }
+

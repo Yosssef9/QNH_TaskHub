@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { cleanUploadedAttachmentFileName, recoverAttachmentFileName } from '../../shared/utils/attachment-filename.js';
+import { withWorkUpdateFiles } from '../task-details/work-update-attachments.js';
 import { withTransaction } from '../../database/transaction.js';
 import type { DatabaseTransaction } from '../../database/types.js';
 import { AppError } from '../../shared/errors/app-error.js';
@@ -226,15 +227,16 @@ export const collaborationService={
     });
     return this.view(actorId,taskId);
   },
-  async addNote(actorId:number,assignmentId:number,note:string){
-    await withTransaction(async transaction=>{
+  async addNote(actorId:number,assignmentId:number,note:string,files:readonly Express.Multer.File[]=[]){
+    await withWorkUpdateFiles(files,async(transaction,stage)=>{
       const row=await repo.assignment(assignmentId,transaction);
       if (!row || !canExecuteCollaborativeAssignment(row,actorId)) throw notFound();
       if (!row.isActive) throw inactive();
       const {context}=await lockTask(actorId,row.taskId,transaction);
       const fresh=await repo.assignment(assignmentId,transaction);
       if (!fresh || !canExecuteCollaborativeAssignment(fresh,actorId)) throw notFound();
-      await repo.addNote(assignmentId,actorId,note,transaction);
+      const workEntryId=await repo.addNote(assignmentId,actorId,note,transaction);
+      for(const file of await stage()) await repo.attachFile(assignmentId,actorId,{...file,workEntryId},transaction);
       if (note.trim()) await notifyTaskOwnerActivity(transaction,context.ownerUserId,actorId,{
         type:'TASK_WORK_NOTE_ADDED',taskId:row.taskId,subtaskId:row.subtaskId,
         listId:context.listId,taskTitle:context.title,
@@ -295,6 +297,7 @@ export const collaborationService={
     if (!name) throw new AppError({statusCode:400,code:'ATTACHMENT_NAME_INVALID',message:'Invalid file name.'});
     const extension=path.extname(name).toLowerCase();
     const key=await storeAttachment(file.buffer,extension);
+    let operationCompleted=false;
     try {
       const id=await withTransaction(async transaction=>{
         const current=await repo.assignment(assignmentId,transaction);
@@ -308,10 +311,11 @@ export const collaborationService={
           type:'TASK_ATTACHMENT_ADDED',taskId:current.taskId,subtaskId:current.subtaskId,
           listId:context.listId,taskTitle:context.title,
         });
+        operationCompleted=true;
         return fileId;
       });
       return {id};
-    }catch(error){await removeStoredAttachment(key);throw error;}
+    }catch(error){if(!operationCompleted) await removeStoredAttachment(key);throw error;}
   },
   async removeFile(actorId:number,id:string){
     const previous=await repo.file(id);
@@ -337,17 +341,20 @@ export const collaborationService={
   async download(actorId:number,id:string){
     const file=await repo.file(id);
     if (!file) throw notFound();
-    if (actorId!==file.ownerUserId && (!file.isActive ||
-        (actorId!==file.assigneeUserId && actorId!==file.proxyUserId))) throw notFound();
+    if (actorId!==file.ownerUserId && (!(await repo.isAssigned(file.taskId,actorId)) ||
+        !(await repo.canReadAssignmentHistory(file.assignmentId,actorId)))) throw notFound();
     const context=await repo.task(file.taskId);
     if (!context || (context.meetingId!==null && actorId!==context.ownerUserId &&
         !(await withTransaction(transaction=>repo.meetingEligible(actorId,context.meetingId!,
           context.meetingOrganizerUserId??context.ownerUserId,transaction))))) throw notFound();
-    // Revoked assignments are excluded by repo.file. Former assignees cannot
-    // retrieve private files through a saved direct URL.
+    // Returning direct principals can read previous assignments in the same
+    // scope; removed employees and former proxies cannot use saved URLs.
     return {name:recoverAttachmentFileName(file.name),mime:file.mime,buffer:await readAttachment(file.key)};
   },
 };
+
+
+
 
 
 

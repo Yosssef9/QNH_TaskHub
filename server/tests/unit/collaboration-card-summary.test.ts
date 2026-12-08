@@ -3,7 +3,9 @@ import { collaborationCardSummarySql } from '../../src/modules/collaboration/col
 
 describe('task-card collaboration projection', () => {
   it('counts distinct active collaborators across main and child assignments', () => {
-    expect(collaborationCardSummarySql).toContain('COUNT(DISTINCT member.assignee_user_id)')
+    expect(collaborationCardSummarySql).toContain('COUNT(DISTINCT members.userId)')
+    expect(collaborationCardSummarySql).toContain('a.is_active = 1')
+    expect(collaborationCardSummarySql).toContain('s.deleted_at_utc IS NULL')
     expect(collaborationCardSummarySql).toContain('member.is_active = 1')
     expect(collaborationCardSummarySql).toContain('ca.subtask_id IS NULL')
   })
@@ -20,3 +22,4 @@ describe('task-card collaboration projection', () => {
     expect(collaborationCardSummarySql).toContain('NOT EXISTS (SELECT 1 FROM dbo.TM_collaboration_tasks')
   })
 })
+

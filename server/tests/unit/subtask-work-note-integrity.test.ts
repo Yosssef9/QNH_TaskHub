@@ -1,3 +1,5 @@
+import * as assignmentPermission from "../../src/modules/task-assignments/task-assign-others.permission.js";
+import { taskProxiesRepository } from "../../src/modules/general-task-assignments/task-proxies.repository.js";
 import assert from 'node:assert/strict';
 import {afterEach,describe,it,vi} from 'vitest';
 import {resolveTaskAccess} from '../../src/modules/meeting-action-items/meeting-action-items.access.js';
@@ -23,6 +25,10 @@ const task=taskRecord({id:TASK,title:'IT work',actionMeetingId:null,actionMeetin
 
 afterEach(()=>vi.restoreAllMocks());
 function setup(){
+  vi.spyOn(taskProxiesRepository, "isExecutor").mockResolvedValue(false);
+  vi.spyOn(repo, "isEligibleUser").mockResolvedValue(true);
+  // This suite tests responsibility rules for a creator who has TASK_ASSIGN_OTHERS.
+  vi.spyOn(assignmentPermission, "assertMayAssignOthers").mockResolvedValue(undefined);
   const transaction={} as DatabaseTransaction;
   vi.spyOn(transactions,'withTransaction').mockImplementation(async fn=>fn(transaction));
   vi.spyOn(taskDetailsRepository,'findSubtaskAccess').mockResolvedValue({taskId:TASK,ownerUserId:OWNER});
@@ -84,5 +90,18 @@ describe('Legacy subtask Work Note authorship and assignment protection',()=>{
     await assert.rejects(generalTaskAssignmentsService.saveWorkNotes(ASSIGNEE,SUBTASK,'  '),
       {statusCode:400,code:'WORK_NOTE_EMPTY'});
     assert.equal(addNote.mock.calls.length,0);
+  });
+});
+
+
+describe('Subtask work note authorization after acquiring the task lock', () => {
+  it('rejects legacy notes if collaborative conversion completed while waiting', async () => {
+    const { addNote } = setup();
+    const initial = await resolveTaskAccess(ASSIGNEE, TASK);
+    assert.ok(initial);
+    vi.mocked(resolveTaskAccess).mockResolvedValueOnce(initial).mockResolvedValueOnce({ ...initial, collaborationActive: true });
+    await assert.rejects(generalTaskAssignmentsService.saveWorkNotes(ASSIGNEE, SUBTASK, 'Stale form'),
+      { statusCode: 409, code: 'COLLABORATION_PRIVATE_NOTES' });
+    assert.equal(addNote.mock.calls.length, 0);
   });
 });

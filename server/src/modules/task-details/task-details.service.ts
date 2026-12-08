@@ -15,7 +15,8 @@ import { generalTaskAssignmentsRepository } from "../general-task-assignments/ge
 import { reconcileParentCompletion } from "../general-task-assignments/general-task-assignments.completion.js";
 import { notifyGeneralTask, notifyTaskOwnerActivity } from "../general-task-assignments/general-task-assignments.email-events.js";
 import { collaborationRepository } from "../collaboration/collaboration.repository.js";
-import { canViewCollaborativeActivity, canViewExpectedFinishActivity } from "./task-activity-visibility.js";
+import { canViewCollaborativeActivity, canViewExpectedFinishActivity, canViewHistoricalActivity } from "./task-activity-visibility.js";
+import { canReadHistoricalWork, directHistoricalScopes } from "./historical-work-access.js";
 import { mapTask } from "../tasks/tasks.mapper.js";
 import { assertTaskWritable } from "../tasks/tasks.policy.js";
 import { tasksRepository } from "../tasks/tasks.repository.js";
@@ -88,28 +89,38 @@ export const taskDetailsService = {
       generalTaskAssignmentsRepository.listCompletionSummaryEntries(resolved.ownerUserId, taskId),
     ]);
     const completed = subtasks.filter((item) => item.isCompleted).length;
-    const externalShare = Boolean(resolved.sharedPermission && actorUserId !== resolved.ownerUserId);
+    // An additional share must not erase rights already granted by a current assignment.
+    const externalShare = Boolean(resolved.sharedPermission && actorUserId !== resolved.ownerUserId &&
+      !(resolved.collaborationActive && resolved.capabilities.role === 'ASSIGNEE'));
     const isRestricted = (!!resolved.generalAssignment || !!resolved.context || resolved.collaborationActive === true) &&
       actorUserId !== resolved.ownerUserId;
     const ownIds = isRestricted && !externalShare ? new Set(resolved.collaborationActive
-      ? await collaborationRepository.visibleChildIds(taskId,actorUserId)
+      ? (resolved.capabilities.role==='ASSIGNEE' ? await collaborationRepository.visibleChildIds(taskId,actorUserId) : [])
       : await generalTaskAssignmentsRepository.visibleSubtaskIds(taskId, actorUserId)) : null;
     const visibleSubtasks = ownIds ? subtasks.filter(item => ownIds.has(Number(item.id))) : subtasks;
-    const visibleAttachments = externalShare
-      ? attachments.filter(item=>item.subtaskId===null) : ownIds ? attachments.filter(item => item.subtaskId === null ||
-      (!resolved.collaborationActive && ownIds.has(Number(item.subtaskId)))) : attachments;
-    const activeCollaborativeAssignments = resolved.collaborationActive && isRestricted
+    const activeCollaborativeAssignments = resolved.collaborationActive && isRestricted && resolved.capabilities.role==='ASSIGNEE'
       ? await collaborationRepository.activeAssignments(taskId) : [];
-    // Historical authored notes belong to the original author, not to the new team.
-    // A parent assignment, proxy grant or meeting-viewer role alone cannot expose them.
-    const ownCollaborativeNoteScopes = new Set(activeCollaborativeAssignments
-      .filter(member => member.isActive && member.assigneeUserId === actorUserId && member.subtaskId !== null)
-      .map(member => member.subtaskId));
+    const historicalScopes = directHistoricalScopes(actorUserId, activeCollaborativeAssignments);
+    const canReadHistorical = (authorId: number, subtaskId: number | null) => canReadHistoricalWork({
+      actorId:actorUserId, ownerId:resolved.ownerUserId, authorId, subtaskId,
+      isAssignee:resolved.capabilities.role === 'ASSIGNEE', externalShare, scopes:historicalScopes,
+    });
+    const visibleAttachments = (externalShare ? attachments.filter(item=>item.subtaskId===null)
+      : ownIds ? attachments.filter(item => item.subtaskId === null ||
+        (ownIds.has(Number(item.subtaskId)) && (!resolved.collaborationActive ||
+          canReadHistorical(item.uploadedByUserId, Number(item.subtaskId))))) : attachments).filter(item =>
+      item.completionSummaryEntryId==null || (!externalShare && (!resolved.collaborationActive || canReadHistorical(item.uploadedByUserId,null))));
     const collaborativeProxiedScopes=activeCollaborativeAssignments
-      .filter(member=>member.proxyUserId===actorUserId);
-    const hasOwnCollaborativeMainAssignment=activeCollaborativeAssignments.some(member=>
-      member.subtaskId===null && member.assigneeUserId===actorUserId);
-    const proxyPrincipalIds=new Set(collaborativeProxiedScopes.map(member=>member.assigneeUserId));
+      .filter(member=>member.isActive && member.proxyUserId===actorUserId);
+    const hasOwnCollaborativeMainAssignment=historicalScopes.has(null);
+    const directChildIds=new Set([...historicalScopes].filter((scope):scope is number=>scope!==null));
+    const proxyChildPrincipals=new Map<number,Set<number>>();
+    for (const member of collaborativeProxiedScopes) {
+      if (member.subtaskId===null) continue;
+      const principals=proxyChildPrincipals.get(member.subtaskId)??new Set<number>();
+      principals.add(member.assigneeUserId);
+      proxyChildPrincipals.set(member.subtaskId,principals);
+    }
     const proxyMainPrincipalIds=new Set(collaborativeProxiedScopes
       .filter(member=>member.subtaskId===null).map(member=>member.assigneeUserId));
     const visibleActivity = externalShare
@@ -117,7 +128,8 @@ export const taskDetailsService = {
           'SUBTASK_UPDATED','SUBTASK_DELETED'].includes(item.activityType))
       : resolved.collaborationActive && isRestricted
       ? activity.filter(item => canViewCollaborativeActivity(item,actorUserId,ownIds ?? new Set<number>(),
-          proxyPrincipalIds,proxyMainPrincipalIds,hasOwnCollaborativeMainAssignment))
+          proxyChildPrincipals,proxyMainPrincipalIds,hasOwnCollaborativeMainAssignment,directChildIds) ||
+        canViewHistoricalActivity(item, actorUserId, historicalScopes, resolved.capabilities.role === 'ASSIGNEE'))
       : ownIds ? activity.filter(item => {
       // Estimate changes are visible only to the affected employee while they
       // still have the corresponding main-task/subtask assignment.
@@ -157,8 +169,8 @@ export const taskDetailsService = {
       },
       createdBy,
       // Apply the same visibility as the legacy completion_summary field.
-      completionSummaryEntries: ((resolved.collaborationActive && isRestricted) || externalShare)
-        ? [] : completionSummaryEntries,
+      completionSummaryEntries: externalShare ? [] : completionSummaryEntries.filter(entry =>
+        !resolved.collaborationActive || canReadHistorical(entry.authorUserId, null)),
       collaborationActive: resolved.collaborationActive ?? false,
       ...(resolved.sharedPermission?{sharedPermission:resolved.sharedPermission}:{}),
       actionItem: resolved.context,
@@ -172,9 +184,7 @@ export const taskDetailsService = {
       subtasks: visibleSubtasks.map(subtask => ({...mapSubtask(subtask),
         workNoteEntries: externalShare ? [] : workNoteEntries.filter(entry =>
           entry.subtaskId === Number(subtask.id) &&
-          (!resolved.collaborationActive || actorUserId === resolved.ownerUserId ||
-            (resolved.capabilities.role === 'ASSIGNEE' && entry.authorUserId === actorUserId &&
-              ownCollaborativeNoteScopes.has(entry.subtaskId)))),
+          (!resolved.collaborationActive || canReadHistorical(entry.authorUserId, entry.subtaskId))),
         ...(externalShare ? { assigneeUserId: null } : {}),
         ...(resolved.collaborationActive && isRestricted || externalShare ? {workNotes:null} : {})})),
       attachments: visibleAttachments.map(mapAttachment),
@@ -469,7 +479,7 @@ export const taskDetailsService = {
     const link = await taskDetailsRepository.findSubtaskAccess(subtaskId);
     if (!link) throw subtaskNotFound();
     return withTransaction(async (transaction) => {
-      const access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
+      let access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
       if (!access) throw subtaskNotFound();
       if (access.sharedPermission || !access.capabilities.canManageSubtasks) {
         throw new AppError({
@@ -478,21 +488,43 @@ export const taskDetailsService = {
           message: "You cannot create, edit, or delete subtasks for this Task.",
         });
       }
+      const task = await tasksRepository.findOwnedForUpdate(
+        transaction, access.ownerUserId, link.taskId,
+      );
+      if (!task) throw notFound();
+      const currentAccess = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
+      if (!currentAccess || currentAccess.ownerUserId !== access.ownerUserId) throw subtaskNotFound();
+      if (currentAccess.sharedPermission || !currentAccess.capabilities.canManageSubtasks) throw new AppError({
+        statusCode: 403, code: "SUBTASK_MANAGEMENT_FORBIDDEN",
+        message: "You cannot create, edit, or delete subtasks for this Task.",
+      });
+      access = currentAccess;
+      assertTaskWritable(task);
       const current = await taskDetailsRepository.findSubtask(
         access.ownerUserId, subtaskId, transaction,
       );
-      if (!current) throw subtaskNotFound();
-      const task = await tasksRepository.findOwnedForUpdate(
-        transaction, access.ownerUserId, Number(current.taskId),
-      );
-      if (!task) throw notFound();
-      assertTaskWritable(task);
+      if (!current || Number(current.taskId)!==link.taskId) throw subtaskNotFound();
       const discussion = await transaction.request().input('discussionSubtaskId',sql.BigInt,subtaskId)
         .query<{id:number}>(`SELECT TOP(1) 1 id FROM dbo.TM_task_discussion_messages
           WHERE subtask_id=@discussionSubtaskId;`);
       if (discussion.recordset.length) throw new AppError({
         statusCode:409,code:'SUBTASK_DISCUSSION_EXISTS',
         message:'This subtask has discussion history and cannot be deleted.',
+      });
+      const history = await transaction.request().input('historySubtaskId',sql.BigInt,subtaskId)
+        .query<{id:number}>(`SELECT TOP(1) 1 AS id FROM dbo.TM_subtasks s
+          WHERE s.id=@historySubtaskId AND (
+            NULLIF(LTRIM(RTRIM(s.work_notes)),N'') IS NOT NULL
+            OR EXISTS(SELECT 1 FROM dbo.TM_subtask_work_note_entries n WHERE n.subtask_id=s.id)
+            OR EXISTS(SELECT 1 FROM dbo.TM_attachments f WHERE f.subtask_id=s.id)
+            OR EXISTS(SELECT 1 FROM dbo.TM_collaboration_assignments a
+              WHERE a.subtask_id=s.id AND (
+                EXISTS(SELECT 1 FROM dbo.TM_collaboration_work_entries n WHERE n.assignment_id=a.id)
+                OR EXISTS(SELECT 1 FROM dbo.TM_collaboration_files f WHERE f.assignment_id=a.id)))
+          );`);
+      if (history.recordset.length) throw new AppError({
+        statusCode:409,code:'SUBTASK_WORK_HISTORY_EXISTS',
+        message:'This subtask contains work history or attachments and cannot be deleted.',
       });
       await taskDetailsRepository.deleteSubtask(transaction, access.ownerUserId, subtaskId);
       if (access.collaborationActive) {
@@ -599,10 +631,15 @@ export const taskDetailsService = {
     if (!originalFileName) throw new AppError({ statusCode: 400, code: "ATTACHMENT_NAME_INVALID", message: "Attachment file name is invalid." });
     const extension = path.extname(originalFileName).toLowerCase();
     const key = await storeAttachment(file.buffer, extension);
+    let operationCompleted = false;
     try {
       const record = await withTransaction(async (transaction) => {
+        const currentTask = await tasksRepository.findOwnedForUpdate(transaction, preflight.ownerUserId, taskId!);
+        if (!currentTask) throw notFound();
+        assertTaskWritable(currentTask);
         const resolved = await resolveTaskAccess(actorUserId, taskId!, false, transaction);
-        if (resolved?.sharedPermission && parent.subtaskId != null &&
+        if (!resolved || resolved.ownerUserId !== preflight.ownerUserId) throw notFound();
+        if (resolved.sharedPermission && parent.subtaskId != null &&
             (resolved.collaborationActive ||
               (await generalTaskAssignmentsRepository.effectiveSubtaskAssignee(
                 resolved.ownerUserId,parent.subtaskId,transaction)) !== actorUserId &&
@@ -610,7 +647,10 @@ export const taskDetailsService = {
           throw new AppError({statusCode:403,code:'PRIVATE_SUBTASK_UPLOAD_FORBIDDEN',
             message:'Shared access does not permit uploading to another person’s private subtask.'});
         }
-        if (!resolved || !resolved.capabilities.canUploadAttachments) {
+        if (resolved.collaborationActive && actorUserId !== resolved.ownerUserId &&
+            !(resolved.sharedPermission==='EDIT' && parent.subtaskId==null)) throw new AppError({
+          statusCode:409,code:'COLLABORATION_INDIVIDUAL_FILES',message:'Upload to your individual assignment instead.'});
+        if (!resolved.capabilities.canUploadAttachments) {
           throw new AppError({
             statusCode: 403,
             code: "ATTACHMENT_UPLOAD_FORBIDDEN",
@@ -627,13 +667,10 @@ export const taskDetailsService = {
           if (!permitted) throw new AppError({statusCode:403,code:"ATTACHMENT_UPLOAD_FORBIDDEN",
             message:"Upload only to your own assigned work."});
         }
-        const currentTask = await tasksRepository.findOwnedForUpdate(
-          transaction,
-          resolved.ownerUserId,
-          taskId!,
-        );
-        if (!currentTask) throw notFound();
-        assertTaskWritable(currentTask);
+        if (parent.subtaskId != null) {
+          const child = await taskDetailsRepository.findSubtask(resolved.ownerUserId, parent.subtaskId, transaction);
+          if (!child || Number(child.taskId) !== taskId) throw subtaskNotFound();
+        }
 
         const created = await taskDetailsRepository.createAttachment(transaction, {
           ownerUserId: resolved.ownerUserId,
@@ -674,10 +711,11 @@ export const taskDetailsService = {
             taskTitle: currentTask.title,
           });
         }
+        operationCompleted = true;
         return created;
       });
       return mapAttachment(record);
-    } catch (error) { await removeStoredAttachment(key); throw error; }
+    } catch (error) { if (!operationCompleted) await removeStoredAttachment(key); throw error; }
   },
 
   async download(actorUserId: number, id: string) {
@@ -685,15 +723,22 @@ export const taskDetailsService = {
     if (!accessRow) throw attachmentNotFound();
     const resolved = await resolveTaskAccess(actorUserId, accessRow.taskId);
     if (!resolved) throw attachmentNotFound();
-    if (resolved.sharedPermission && accessRow.subtaskId !== null) throw attachmentNotFound();
-    if ((resolved.generalAssignment || resolved.context) && actorUserId !== resolved.ownerUserId &&
+    const shareOnly = Boolean(resolved.sharedPermission && actorUserId!==resolved.ownerUserId &&
+      !(resolved.collaborationActive && resolved.capabilities.role==='ASSIGNEE'));
+    if (shareOnly && (accessRow.subtaskId !== null || accessRow.completionSummaryEntryId!=null)) throw attachmentNotFound();
+    if (!resolved.collaborationActive && (resolved.generalAssignment || resolved.context) && actorUserId !== resolved.ownerUserId &&
       accessRow.subtaskId !== null &&
       (await generalTaskAssignmentsRepository.effectiveSubtaskAssignee(resolved.ownerUserId, accessRow.subtaskId)) !== actorUserId &&
       !(await taskProxiesRepository.isExecutor(accessRow.taskId,accessRow.subtaskId,actorUserId))) {
       throw attachmentNotFound();
     }
-    if (resolved.collaborationActive && actorUserId !== resolved.ownerUserId && accessRow.subtaskId!==null)
-      throw attachmentNotFound();
+    if (resolved.collaborationActive && actorUserId !== resolved.ownerUserId && (accessRow.subtaskId!==null || accessRow.completionSummaryEntryId!=null)) {
+      const scopes = directHistoricalScopes(actorUserId, await collaborationRepository.activeAssignments(accessRow.taskId));
+      if (!canReadHistoricalWork({actorId:actorUserId, ownerId:resolved.ownerUserId,
+        authorId:accessRow.uploadedByUserId, subtaskId:accessRow.subtaskId,
+        isAssignee:resolved.capabilities.role==='ASSIGNEE', externalShare:shareOnly, scopes}))
+        throw attachmentNotFound();
+    }
     const attachment = await taskDetailsRepository.findAttachment(resolved.ownerUserId, id);
     if (!attachment) throw attachmentNotFound();
     return { attachment: mapAttachment(attachment), buffer: await readAttachment(attachment.storageKey) };
@@ -717,13 +762,17 @@ export const taskDetailsService = {
     const mayDelete = mayDeleteAttachment(resolved, actorUserId, accessRow.uploadedByUserId);
     if (!mayDelete) throw new AppError({ statusCode: 403, code: "ATTACHMENT_DELETE_FORBIDDEN", message: "Only the Task owner or the current assignee who uploaded the file may delete it." });
     const record = await withTransaction(async (transaction) => {
+      const task = await tasksRepository.findOwnedForUpdate(transaction, resolved.ownerUserId, accessRow.taskId);
+      if (!task) throw notFound();
+      assertTaskWritable(task);
       const currentAccess = await resolveTaskAccess(
         actorUserId,
         accessRow.taskId,
         false,
         transaction,
       );
-      if (!currentAccess) throw attachmentNotFound();
+      if (!currentAccess || currentAccess.ownerUserId !== resolved.ownerUserId) throw attachmentNotFound();
+      if (currentAccess.collaborationActive && actorUserId!==currentAccess.ownerUserId) throw attachmentNotFound();
       if ((currentAccess.generalAssignment || currentAccess.context) && actorUserId !== currentAccess.ownerUserId &&
           (accessRow.subtaskId === null
             ? ((currentAccess.context?.assigneeUserId ?? currentAccess.generalAssignment?.assigneeUserId) !== actorUserId &&
@@ -750,13 +799,6 @@ export const taskDetailsService = {
         transaction,
       );
       if (!attachment) throw attachmentNotFound();
-      const task = await tasksRepository.findOwnedForUpdate(
-        transaction,
-        currentAccess.ownerUserId,
-        accessRow.taskId,
-      );
-      if (!task) throw notFound();
-      assertTaskWritable(task);
       await taskDetailsRepository.deleteAttachment(
         transaction,
         currentAccess.ownerUserId,
@@ -778,6 +820,8 @@ export const taskDetailsService = {
     await removeStoredAttachment(record.storageKey);
   },
 };
+
+
 
 
 

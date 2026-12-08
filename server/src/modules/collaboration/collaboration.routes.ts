@@ -6,7 +6,7 @@ import { validateRequest } from '../../middleware/validate.middleware.js';
 import { getValidatedRequestPart } from '../../shared/http/validated-request.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { sqlServerGuidSchema } from '../../shared/validation/sql-server-guid.schema.js';
-import { uploadSingleAttachment } from '../task-details/attachment-upload.middleware.js';
+import { uploadSingleAttachment, uploadWorkUpdate } from '../task-details/attachment-upload.middleware.js';
 import { collaborationService as service } from './collaboration.service.js';
 import { collaborationPreviewMime } from './collaboration-preview.js';
 
@@ -55,10 +55,10 @@ collaborationRouter.put('/assignments/:assignmentId/proxy',
     res.json({success:true,data:await service.setProxy(actor(req),assignmentId,proxyUserId)});
   });
 collaborationRouter.post('/assignments/:assignmentId/notes',
-  validateRequest({params:assignmentParams,body:note}),async(req,res)=>{
+  uploadWorkUpdate, validateRequest({params:assignmentParams,body:note}),async(req,res)=>{
     const {assignmentId}=getValidatedRequestPart<z.infer<typeof assignmentParams>>(req,'params');
     const {note:message}=getValidatedRequestPart<z.infer<typeof note>>(req,'body');
-    res.status(201).json({success:true,data:await service.addNote(actor(req),assignmentId,message)});
+    res.status(201).json({success:true,data:await service.addNote(actor(req),assignmentId,message,Array.isArray(req.files)?req.files:[])});
   });
 collaborationRouter.put('/assignments/:assignmentId/notes/:noteId',
   validateRequest({params:noteParams,body:reviseNoteBody}),async(req,res)=>{
@@ -92,7 +92,8 @@ collaborationRouter.delete('/files/:fileId',validateRequest({params:fileParams})
 collaborationRouter.get('/files/:fileId/download',validateRequest({params:fileParams}),async(req,res)=>{
   const {fileId}=getValidatedRequestPart<z.infer<typeof fileParams>>(req,'params');
   const file=await service.download(actor(req),fileId);
-  res.setHeader('Content-Type',file.mime);
+  res.setHeader('Content-Type','application/octet-stream');
+  res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`);
   res.setHeader('Cache-Control','private, no-store');
   res.send(file.buffer);
@@ -110,5 +111,7 @@ collaborationRouter.get('/files/:fileId/preview',validateRequest({params:filePar
   res.setHeader('Cache-Control','private, no-store');
   res.send(file.buffer);
 });
+
+
 
 

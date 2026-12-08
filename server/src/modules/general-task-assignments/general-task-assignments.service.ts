@@ -1,3 +1,4 @@
+import { withWorkUpdateFiles } from "../task-details/work-update-attachments.js";
 import { withTransaction } from "../../database/transaction.js";
 import { assertMayAssignOthers } from "../task-assignments/task-assign-others.permission.js";
 import { sql } from "../../database/sql.js";
@@ -31,14 +32,18 @@ function nextAssigneeWillChange(previous:number|null,newExplicit:number|null,mai
 export const generalTaskAssignmentsService = {
   async setProxy(actorUserId:number,taskId:number,subtaskId:number|null,proxyUserId:number|null){
     await withTransaction(async transaction=>{
-      const access=await resolveTaskAccess(actorUserId,taskId,false,transaction);
+      let access=await resolveTaskAccess(actorUserId,taskId,false,transaction);
       if(!access || !access.generalAssignment || access.context || access.collaborationActive ||
          access.ownerUserId===actorUserId) throw denied();
       const task=await tasksRepository.findOwnedForUpdate(transaction,access.ownerUserId,taskId);
       if(!task || task.kpiInstanceId!==null) throw missing();
+      const currentAccess = await resolveTaskAccess(actorUserId,taskId,false,transaction);
+      if (!currentAccess || !currentAccess.generalAssignment || currentAccess.context || currentAccess.collaborationActive ||
+          currentAccess.ownerUserId !== access.ownerUserId || currentAccess.ownerUserId === actorUserId) throw denied();
+      access = currentAccess;
       assertTaskWritable(task);
       let principal:number|null;
-      if(subtaskId===null) principal=access.generalAssignment.assigneeUserId;
+      if(subtaskId===null) principal=currentAccess.generalAssignment.assigneeUserId;
       else {
         const child=await taskDetailsRepository.findSubtask(access.ownerUserId,subtaskId,transaction);
         if(!child || Number(child.taskId)!==taskId) throw missing();
@@ -83,6 +88,10 @@ export const generalTaskAssignmentsService = {
         code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative team instead.'});
       const task = await tasksRepository.findOwnedForUpdate(transaction, actorUserId, taskId);
       if (!task) throw missing();
+      const currentAccess = await resolveTaskAccess(actorUserId, taskId, false, transaction);
+      if (!currentAccess || currentAccess.ownerUserId !== actorUserId || currentAccess.context) throw denied();
+      if (currentAccess.collaborationActive) throw new AppError({statusCode:409,
+        code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative team instead.'});
       assertTaskWritable(task);
       if (task.kpiInstanceId !== null) throw denied();
       if (assigneeUserId !== null) await validateAssignee(assigneeUserId, transaction);
@@ -130,12 +139,17 @@ export const generalTaskAssignmentsService = {
     const link = await taskDetailsRepository.findSubtaskAccess(subtaskId);
     if (!link) throw missing();
     await withTransaction(async transaction => {
-      const access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
+      let access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
       if (!access || access.ownerUserId !== actorUserId) throw denied();
       if (await collaborationRepository.active(link.taskId,transaction)) throw new AppError({statusCode:409,
         code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative subtask team instead.'});
       const task = await tasksRepository.findOwnedForUpdate(transaction, actorUserId, link.taskId);
       if (!task) throw missing();
+      const currentAccess = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
+      if (!currentAccess || currentAccess.ownerUserId !== actorUserId) throw denied();
+      if (currentAccess.collaborationActive) throw new AppError({statusCode:409,
+        code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative team instead.'});
+      access = currentAccess;
       assertTaskWritable(task);
       if (task.kpiInstanceId !== null) throw denied();
       if (assigneeUserId !== null) {
@@ -180,16 +194,22 @@ export const generalTaskAssignmentsService = {
     return { taskId: link.taskId, subtaskId };
   },
 
-  async saveWorkNotes(actorUserId: number, subtaskId: number, workNotes: string | null) {
+  async saveWorkNotes(actorUserId: number, subtaskId: number, workNotes: string | null, files: readonly Express.Multer.File[] = []) {
     const link = await taskDetailsRepository.findSubtaskAccess(subtaskId);
     if (!link) throw missing();
-    await withTransaction(async transaction => {
-      const access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
+    await withWorkUpdateFiles(files, async (transaction, stage) => {
+      let access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
       if (!access) throw missing();
       if (access.collaborationActive) throw new AppError({statusCode:409,
         code:'COLLABORATION_PRIVATE_NOTES',message:'Save notes to your individual assignment.'});
       const task = await tasksRepository.findOwnedForUpdate(transaction, access.ownerUserId, link.taskId);
       if (!task) throw missing();
+      // The task lock serializes conversion/reassignment. Refresh the grant after waiting.
+      const currentAccess = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
+      if (!currentAccess || currentAccess.ownerUserId !== access.ownerUserId) throw missing();
+      if (currentAccess.collaborationActive) throw new AppError({statusCode:409,
+        code:'COLLABORATION_PRIVATE_NOTES',message:'Use individual assignment notes.'});
+      access = currentAccess;
       assertTaskWritable(task);
       const allowed = access.generalAssignment || access.context
         ? ((await repo.effectiveSubtaskAssignee(access.ownerUserId, subtaskId, transaction)) === actorUserId ||
@@ -201,8 +221,14 @@ export const generalTaskAssignmentsService = {
         message:"Enter a Work Note before saving."});
       const previous = await taskDetailsRepository.findSubtask(access.ownerUserId, subtaskId, transaction);
       if (!previous) throw missing();
+      if (files.length && !access.capabilities.canUploadAttachments) throw new AppError({statusCode:403,code:"ATTACHMENT_UPLOAD_FORBIDDEN",message:"You cannot attach files to this work update."});
       const noteId = await repo.addWorkNote(transaction, access.ownerUserId, link.taskId,
         subtaskId, actorUserId, content);
+      for (const file of await stage()) {
+        const attachment=await taskDetailsRepository.createAttachment(transaction,{...file, ownerUserId:access.ownerUserId, uploadedByUserId:actorUserId,taskId:null,subtaskId,subtaskWorkNoteEntryId:noteId});
+        if(!attachment) throw new Error("Attachment insert failed");
+        await tasksRepository.addActivity(transaction,access.ownerUserId,link.taskId,"ATTACHMENT_ADDED",{attachmentId:attachment.id,fileName:file.name,subtaskId,subtaskTitle:previous.title,noteId},actorUserId);
+      }
       await tasksRepository.addActivity(transaction, access.ownerUserId, link.taskId,
         "SUBTASK_WORK_NOTES_UPDATED", {subtaskId, subtaskTitle:previous.title, noteId}, actorUserId);
       if (actorUserId !== access.ownerUserId) {
@@ -223,10 +249,15 @@ export const generalTaskAssignmentsService = {
       throw new AppError({statusCode:400,code:'WORK_NOTE_INVALID',message:'Enter a valid Work Note.'});
     try {
       await withTransaction(async transaction=>{
-        const access=await resolveTaskAccess(actorUserId,link.taskId,false,transaction);
+        let access=await resolveTaskAccess(actorUserId,link.taskId,false,transaction);
         if(!access || access.collaborationActive) throw missing();
         const task=await tasksRepository.findOwnedForUpdate(transaction,access.ownerUserId,link.taskId);
         if(!task) throw missing();
+        // The task lock serializes conversion/reassignment. Refresh the grant after waiting.
+        const currentAccess = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
+        if (!currentAccess || currentAccess.ownerUserId !== access.ownerUserId) throw missing();
+        if (currentAccess.collaborationActive) throw missing();
+        access = currentAccess;
         assertTaskWritable(task);
         const allowed=access.generalAssignment || access.context
           ? ((await repo.effectiveSubtaskAssignee(access.ownerUserId,subtaskId,transaction))===actorUserId ||
@@ -254,12 +285,18 @@ export const generalTaskAssignmentsService = {
       throw new AppError({statusCode:400,code:'COMPLETION_SUMMARY_INVALID',message:'Enter a valid Completion Summary.'});
     try {
       await withTransaction(async transaction => {
-        const access = await resolveTaskAccess(actorUserId, taskId, false, transaction);
+        let access = await resolveTaskAccess(actorUserId, taskId, false, transaction);
         if (!access) throw missing();
         if (access.collaborationActive) throw new AppError({statusCode:409,
           code:'COLLABORATION_PRIVATE_NOTES',message:'Use individual assignment notes.'});
         const task = await tasksRepository.findOwnedForUpdate(transaction, access.ownerUserId, taskId);
         if (!task) throw missing();
+        // The task lock serializes conversion/reassignment. Refresh the grant after waiting.
+        const currentAccess = await resolveTaskAccess(actorUserId, taskId, false, transaction);
+        if (!currentAccess || currentAccess.ownerUserId !== access.ownerUserId) throw missing();
+        if (currentAccess.collaborationActive) throw new AppError({statusCode:409,
+          code:'COLLABORATION_PRIVATE_NOTES',message:'Use individual assignment notes.'});
+        access = currentAccess;
         assertTaskWritable(task);
         const allowed = access.generalAssignment
           ? ((access.generalAssignment.assigneeUserId ?? access.ownerUserId) === actorUserId ||
@@ -283,14 +320,20 @@ export const generalTaskAssignmentsService = {
     }
     return {taskId,entryId};
   },
-  async saveCompletionSummary(actorUserId: number, taskId: number, completionSummary: string | null) {
-    await withTransaction(async transaction => {
-      const access = await resolveTaskAccess(actorUserId, taskId, false, transaction);
+  async saveCompletionSummary(actorUserId: number, taskId: number, completionSummary: string | null, files: readonly Express.Multer.File[] = []) {
+    await withWorkUpdateFiles(files, async (transaction, stage) => {
+      let access = await resolveTaskAccess(actorUserId, taskId, false, transaction);
       if (!access) throw missing();
       if (access.collaborationActive) throw new AppError({statusCode:409,
         code:'COLLABORATION_PRIVATE_NOTES',message:'Use individual assignment notes.'});
       const task = await tasksRepository.findOwnedForUpdate(transaction, access.ownerUserId, taskId);
       if (!task) throw missing();
+      // The task lock serializes conversion/reassignment. Refresh the grant after waiting.
+      const currentAccess = await resolveTaskAccess(actorUserId, taskId, false, transaction);
+      if (!currentAccess || currentAccess.ownerUserId !== access.ownerUserId) throw missing();
+      if (currentAccess.collaborationActive) throw new AppError({statusCode:409,
+        code:'COLLABORATION_PRIVATE_NOTES',message:'Use individual assignment notes.'});
+      access = currentAccess;
       assertTaskWritable(task);
       const allowed = access.generalAssignment
         ? ((access.generalAssignment.assigneeUserId ?? access.ownerUserId) === actorUserId ||
@@ -301,14 +344,22 @@ export const generalTaskAssignmentsService = {
       const content = completionSummary?.trim();
       if (!content) throw new AppError({statusCode:400,code:"COMPLETION_SUMMARY_EMPTY",
         message:"Enter a Completion Summary before saving."});
+      if (files.length && !access.capabilities.canUploadAttachments) throw new AppError({statusCode:403,code:"ATTACHMENT_UPLOAD_FORBIDDEN",message:"You cannot attach files to this work update."});
       const entryId = await repo.addCompletionSummaryEntry(transaction, access.ownerUserId,
         taskId, actorUserId, content);
+      for (const file of await stage()) {
+        const attachment=await taskDetailsRepository.createAttachment(transaction,{...file,ownerUserId:access.ownerUserId,uploadedByUserId:actorUserId,taskId,subtaskId:null,completionSummaryEntryId:entryId});
+        if(!attachment) throw new Error("Attachment insert failed");
+        await tasksRepository.addActivity(transaction,access.ownerUserId,taskId,"ATTACHMENT_ADDED",{attachmentId:attachment.id,fileName:file.name,subtaskId:null,entryId},actorUserId);
+      }
       await tasksRepository.addActivity(transaction, access.ownerUserId, taskId,
         "COMPLETION_SUMMARY_UPDATED", {entryId}, actorUserId);
     });
     return {taskId};
   },
 };
+
+
 
 
 

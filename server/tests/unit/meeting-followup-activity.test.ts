@@ -1,3 +1,4 @@
+import { collaborationRepository } from "../../src/modules/collaboration/collaboration.repository.js";
 import assert from "node:assert/strict";
 import { afterEach, describe, it, vi } from "vitest";
 import { generalTaskAssignmentsRepository } from "../../src/modules/general-task-assignments/general-task-assignments.repository.js";
@@ -17,7 +18,14 @@ import { notificationsRepository } from "../../src/modules/notifications/notific
 import { actionContext, actionItem, taskRecord, meetingContext, meetingAccess, MEETING, TASK, OWNER, ASSIGNEE } from "../fixtures/meeting-action-items.fixture.js";
 
 function arrange() {
-  const transaction = {} as DatabaseTransaction;
+  const query = vi.fn(async (statement: string) => {
+    if (!statement.includes('TM_assignment_expected_finishes')) throw new Error('Unexpected SQL in follow-up fixture');
+    return { recordset: [], rowsAffected: [0] };
+  });
+  const request = { input: vi.fn().mockReturnThis(), query };
+  const transaction = { request: () => request } as unknown as DatabaseTransaction;
+  vi.spyOn(meetingWorkspaceRepository, 'lockMeetingForContentMutation').mockResolvedValue(undefined);
+  vi.spyOn(collaborationRepository, 'active').mockResolvedValue(false);
   vi.spyOn(transactions, 'withTransaction').mockImplementation(async (run) => run(transaction));
   vi.spyOn(contentAccess, 'requireMeetingContentAccess').mockResolvedValue({ context: meetingContext() });
   vi.spyOn(meetingWorkspaceRepository, 'findAccessContext').mockResolvedValue(meetingContext());
@@ -112,4 +120,5 @@ describe('Follow-up history is recorded with the business write', () => {
     assert.equal(test.audit.mock.calls.length, 0);
   });
 });
+
 

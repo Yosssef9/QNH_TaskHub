@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { i18n } from '@/i18n'
 
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { MeetingScheduleEntry } from '@/features/meetings/types/meeting.types'
@@ -41,6 +42,9 @@ function fullMeeting(hasPendingReschedule: boolean): MeetingScheduleEntry {
     hasPendingReschedule,
   }
 }
+
+beforeEach(async () => { await i18n.changeLanguage('en') })
+afterEach(async () => { await i18n.changeLanguage('ar') })
 
 describe('CalendarMeetingEvent', () => {
   it('does not expose a title for a BUSY-only entry', () => {
@@ -97,3 +101,4 @@ describe('CalendarMeetingEvent', () => {
     expect(screen.getByText(/Reschedule requested/i)).toBeVisible()
   })
 })
+

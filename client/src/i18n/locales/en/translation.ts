@@ -100,6 +100,11 @@ export const enTranslation = {
     loadError: 'Could not load Item Code Groups.',
   },
   attachments: {
+    addToUpdate: 'Attach files to this update',
+    updateLimits: 'Up to 5 files, 10 MB per file.',
+    updateInvalid: 'Choose up to five supported, non-empty files, each at most 10 MB.',
+    removeFromUpdate: 'Remove {{name}} from draft',
+    addGeneralFile: 'Add general attachment',
     preview: 'Preview attachment', previewFile: 'Preview {{name}}', downloadFile: 'Download {{name}}',
     previewDescription: 'View this attachment securely without leaving TaskHub.',
     unavailable: 'Preview is not available for this file type.',
@@ -3670,7 +3675,9 @@ export const enTranslation = {
       noAssignees: 'There are no active assignees.',
       noAssignment: 'You do not have an individual assignment for this subtask.',
       creatorHelp: 'Open Team Progress to review each person’s work, or Manage Assignees to update the team.',
-      subtaskOnlyHelp: 'Your work is in an assigned subtask. Open Subtasks to continue.',
+      subtaskOnlyHelp: 'Your work is in an assigned subtask below.',
+      generalAttachments: 'General attachments',
+      generalAttachmentsHint: 'Files not displayed under a visible work update.',
       subtaskDetails: 'Subtask details',
       assignmentMethod: 'Who should work on this subtask?',
       inheritTeam: 'Same people as main task',
@@ -3758,6 +3765,7 @@ export const enTranslation = {
       summaryImmutableHint: 'Authors can edit or remove their own summaries. All changes are kept in the audit history.',
       legacyNote: "Previous work notes",
       historicalWorkNotes: "Previous work notes (read-only)",
+      historyReadOnly: 'Read-only history',
       newNotePlaceholder: "Write a new work note…",
       addNote: "Add note",
       noteImmutableHint: "Each note is saved with its author and timestamp. Previous entries cannot be edited or deleted.",
@@ -4066,6 +4074,7 @@ export const enTranslation = {
       },
       errors: {
         subtask: 'The subtask change could not be saved.',
+        subtaskHistory: 'This subtask contains work history, attachments or discussions and cannot be deleted.',
         subtaskDueDateRequired: 'Enter a due date for this subtask.',
         reorder: 'The subtask order could not be saved.',
         attachment: 'The attachment change could not be saved.',
@@ -4489,6 +4498,8 @@ export const enTranslation = {
     backHome: 'Back to home',
   },
 } as const
+
+
 
 
 

@@ -1,3 +1,4 @@
+import { mockNoAdditionalTaskGrants } from "../fixtures/legacy-task-access.fixture.js";
 import assert from "node:assert/strict";
 import { afterEach, describe, it, vi } from "vitest";
 import * as transactions from "../../src/database/transaction.js";
@@ -23,6 +24,8 @@ const task=taskRecord({id:TASK,title:"General work",actionMeetingId:null,actionM
 afterEach(()=>vi.restoreAllMocks());
 
 function arrange() {
+  mockNoAdditionalTaskGrants();
+  vi.spyOn(generalTaskAssignmentsRepository, "listCompletionSummaryEntries").mockResolvedValue([]);
   vi.spyOn(meetingActionItemsRepository,"findContext").mockResolvedValue(null);
   vi.spyOn(generalTaskAssignmentsRepository,"findContext").mockResolvedValue(relation);
   const allowed=vi.spyOn(generalTaskAssignmentsRepository,"hasAccessToTask").mockResolvedValue(true);
@@ -118,5 +121,6 @@ describe("Automatic parent completion",()=>{
     assert.equal(counts.mock.calls.length,0);
   });
 });
+
 
 

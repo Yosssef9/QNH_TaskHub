@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { i18n } from '@/i18n'
 
 import { TooltipProvider } from '@/components/ui/tooltip'
 
@@ -37,6 +38,9 @@ const kpi: PersonalKpi = {
     subtaskDueDateMode: 'OPTIONAL',
   },
 }
+
+beforeEach(async () => { await i18n.changeLanguage('en') })
+afterEach(async () => { await i18n.changeLanguage('ar') })
 
 describe('KpiTaskPill', () => {
   it('keeps the KPI trigger as a real KPI link', () => {
@@ -87,3 +91,4 @@ describe('KpiTaskPill', () => {
     expect(openKpi).toHaveAttribute('href', '/kpis/7')
   })
 })
+

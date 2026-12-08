@@ -21,12 +21,14 @@ const allowedExtensions = new Set([
   ".pptx",
 ]);
 
-const upload = multer({
+export const MAX_WORK_UPDATE_FILES = 5;
+export const isAllowedAttachmentExtension = (extension: string): boolean => allowedExtensions.has(extension);
+const uploadOptions: multer.Options = {
   storage: multer.memoryStorage(),
   limits: { files: 1, fileSize: MAX_ATTACHMENT_BYTES },
   fileFilter: (_req, file, callback) => {
     const extension = path.extname(file.originalname).toLowerCase();
-    if (allowedExtensions.has(extension)) {
+    if (isAllowedAttachmentExtension(extension)) {
       callback(null, true);
       return;
     }
@@ -38,10 +40,12 @@ const upload = multer({
       }),
     );
   },
-}).single("file");
+};
+const upload = multer(uploadOptions).single("file");
+const uploadWork = multer({ ...uploadOptions, limits: { files: MAX_WORK_UPDATE_FILES, fileSize: MAX_ATTACHMENT_BYTES, fields: 1, fieldSize: 64 * 1024, parts: MAX_WORK_UPDATE_FILES + 2 } }).array("files", MAX_WORK_UPDATE_FILES);
 
-export const uploadSingleAttachment: RequestHandler = (req, res, next) => {
-  upload(req, res, (error) => {
+function handleUpload(handler: RequestHandler): RequestHandler {
+  return (req, res, next) => handler(req, res, (error) => {
     if (error instanceof multer.MulterError) {
       next(
         new AppError({
@@ -58,4 +62,13 @@ export const uploadSingleAttachment: RequestHandler = (req, res, next) => {
     }
     next(error);
   });
+}
+export const uploadSingleAttachment: RequestHandler = handleUpload(upload);
+const multipartWorkUpload = handleUpload(uploadWork);
+/** Existing JSON callers remain supported. Multipart callers use the same body validation. */
+export const uploadWorkUpdate: RequestHandler = (req, res, next) => {
+  if (req.is("multipart/form-data")) return multipartWorkUpload(req, res, next);
+  next();
 };
+
+

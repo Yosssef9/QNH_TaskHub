@@ -1,3 +1,5 @@
+import * as taskEmailEvents from "../../src/modules/general-task-assignments/general-task-assignments.email-events.js";
+import { mockNoAdditionalTaskGrants } from "../fixtures/legacy-task-access.fixture.js";
 import assert from "node:assert/strict";
 import { afterEach, describe, it, vi } from "vitest";
 import * as transactions from "../../src/database/transaction.js";
@@ -21,6 +23,12 @@ import {
 } from "../fixtures/meeting-action-items.fixture.js";
 
 function arrange(uploadedByUserId = ASSIGNEE) {
+  mockNoAdditionalTaskGrants();
+  vi.spyOn(generalTaskAssignmentsRepository, "findContext").mockResolvedValue(null);
+  vi.spyOn(generalTaskAssignmentsRepository, "listCompletionSummaryEntries").mockResolvedValue([]);
+  vi.spyOn(generalTaskAssignmentsRepository, "listWorkNoteEntries").mockResolvedValue([]);
+  vi.spyOn(notificationsRepository, "ensureGeneralTaskNotification").mockResolvedValue(undefined);
+  vi.spyOn(taskEmailEvents, "notifyTaskOwnerActivity").mockResolvedValue(undefined);
   const transaction = {} as DatabaseTransaction;
   vi.spyOn(transactions, "withTransaction").mockImplementation(async (operation) => operation(transaction));
   const relation = vi.spyOn(meetingActionItemsRepository, "findContext").mockResolvedValue(actionContext());
@@ -175,7 +183,7 @@ describe("Meeting Viewer read-only server enforcement", () => {
     it(`rejects Viewer deletion of attachments uploaded by ${uploader}`, async () => {
       const mocks = arrange(uploader);
       await assert.rejects(taskDetailsService.deleteAttachment(VIEWER, FILE), {
-        statusCode: 403, code: "ATTACHMENT_DELETE_FORBIDDEN",
+        statusCode: 404, code: "ATTACHMENT_NOT_FOUND",
       });
       assertNoWrites(mocks);
     });
@@ -185,8 +193,9 @@ describe("Meeting Viewer read-only server enforcement", () => {
     const mocks = arrange(ASSIGNEE);
     mocks.relation.mockResolvedValueOnce(actionContext()).mockResolvedValue(actionContext({ assigneeUserId: 400 }));
     await assert.rejects(taskDetailsService.deleteAttachment(ASSIGNEE, FILE), {
-      statusCode: 403, code: "ATTACHMENT_DELETE_FORBIDDEN",
+      statusCode: 404, code: "ATTACHMENT_NOT_FOUND",
     });
+    assert.equal(mocks.locked.mock.calls.length, 1, "must revalidate after acquiring the task lock");
     assertNoWrites(mocks);
   });
 
@@ -324,3 +333,23 @@ describe("Existing Organizer and assignee behavior", () => {
 
 
 
+
+
+describe('General task attachment transaction failure safety', () => {
+  it('retains stored bytes if the database commit acknowledgement is lost', async () => {
+    const mocks = arrange();
+    vi.mocked(transactions.withTransaction).mockImplementationOnce(async operation => {
+      await operation({} as DatabaseTransaction);
+      throw new Error('commit acknowledgement lost');
+    });
+    await assert.rejects(taskDetailsService.upload(ASSIGNEE, { taskId: TASK }, uploadFile()), /commit acknowledgement lost/);
+    assert.equal(mocks.createFile.mock.calls.length, 1);
+    assert.equal(mocks.remove.mock.calls.length, 0);
+  });
+  it('removes staged bytes if attachment metadata fails before commit', async () => {
+    const mocks = arrange();
+    mocks.createFile.mockRejectedValueOnce(new Error('metadata insert failed'));
+    await assert.rejects(taskDetailsService.upload(ASSIGNEE, { taskId: TASK }, uploadFile()), /metadata insert failed/);
+    assert.equal(mocks.remove.mock.calls.length, 1);
+  });
+});

@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MuiDateProvider } from '@/app/providers/MuiDateProvider'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@/app/providers/ThemeProvider'
 import type { KpiInstance, WorkCycle } from '@/features/work-cycles/types/work-cycle.types'
 
@@ -27,7 +29,18 @@ const deadlineQuery = vi.hoisted(() => ({
 
 // The user picker is optional in this editor; isolate its async directory lookup
 // so the existing task-create/KPI form tests do not need a network QueryClient.
+vi.mock('../assignment/use-task-assignment-permission', () => ({
+  useTaskAssignmentPermission: () => ({ currentUserId: 1, canAssignOthers: true }),
+}))
+vi.mock('@/features/meetings/action-items/use-meeting-action-items', () => ({
+  useMeetingActionItemAssignees: () => ({ data: [], isPending: false, isError: false }),
+}))
+vi.mock('../tags/tags.api', async importOriginal => ({
+  ...await importOriginal<typeof import('../tags/tags.api')>(),
+  fetchTags: async () => [],
+}))
 vi.mock('../assignment/use-general-assignment', () => ({
+  useInfiniteEligibleTaskUsers: () => ({ data: { pages: [{ items: pickerUsers.items }] }, isPending: false, isError: false, isFetching: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn() }),
   useEligibleTaskUsers: () => ({data:{items:pickerUsers.items},isLoading:false,isError:false,isFetching:false}),
   useEligibleTaskUser: () => ({data:null}),
 }))
@@ -131,11 +144,15 @@ const cycle: WorkCycle = {
 
 function renderDialog(props: ComponentProps<typeof TaskEditorDialog>) {
   return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <TooltipProvider>
     <ThemeProvider>
       <MuiDateProvider>
         <TaskEditorDialog {...props} />
       </MuiDateProvider>
-    </ThemeProvider>,
+    </ThemeProvider>
+    </TooltipProvider>
+    </QueryClientProvider>,
   )
 }
 
@@ -150,8 +167,9 @@ describe('TaskEditorDialog', () => {
     const user = userEvent.setup()
     renderDialog({ open: true, onOpenChange: vi.fn(), listId: 1, lists, task: null })
     await user.type(screen.getByLabelText('عنوان المهمة'), 'تجهيز التقرير')
-    await user.click(screen.getByRole('button', { name: 'إسناد إلى' }))
-    await user.click(screen.getByRole('option', { name: /Sara User/ }))
+    await user.click(screen.getByRole('button', { name: 'اختر المستخدمين' }))
+    await user.click(screen.getByRole('button', { name: /Sara User/ }))
+    await user.click(screen.getByRole('button', { name: 'تم' }))
     await user.click(screen.getByRole('button', { name: 'حفظ' }))
     expect(mutations.create).toHaveBeenCalledWith(
       expect.objectContaining({values:expect.objectContaining({assigneeUserId:77})}),
@@ -175,6 +193,7 @@ describe('TaskEditorDialog', () => {
           priority: 'MEDIUM',
           startDate: null,
           dueDate: null,
+          tagIds: [],
         },
       },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
@@ -205,6 +224,7 @@ describe('TaskEditorDialog', () => {
           priority: 'MEDIUM',
           startDate: null,
           dueDate: '2026-08-29',
+          tagIds: [],
         },
       },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
@@ -324,3 +344,4 @@ describe('TaskEditorDialog', () => {
     expect(mutations.createKpi).not.toHaveBeenCalled()
   })
 })
+

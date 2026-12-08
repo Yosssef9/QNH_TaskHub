@@ -22,9 +22,10 @@ function app() {
     validateRequest({ params: meetingReportParamsSchema, query: meetingReportScheduleQuerySchema }), getMeetingReportSchedule);
   value.use(errorMiddleware); return value;
 }
-beforeEach(() => vi.mocked(meetingReportScheduleService.get).mockReset().mockResolvedValue(
+beforeEach(() => { vi.mocked(meetingReportScheduleService.get).mockReset().mockResolvedValue(
   projectMeetingReportSchedule(reportSnapshot(), { automaticDeliveryEnabled: false, timeZone: "Asia/Riyadh" }),
-));
+  );
+});
 describe("Report status HTTP", () => {
   it("returns non-cacheable status for the authenticated viewer, not a caller supplied identity", async () => {
     const response = await request(app()).get('/meetings/127/report-status');
@@ -46,3 +47,4 @@ describe("Report status HTTP", () => {
     expect(response.status).toBe(404); expect(response.body.data).toBeUndefined();
   });
 });
+

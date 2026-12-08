@@ -46,7 +46,8 @@ export const taskDetailsRepository = {
       .input("ownerUserId", sql.Int, ownerUserId)
       .input("taskId", sql.BigInt, taskId)
       .query<AttachmentRecord>(`SELECT attachment.id, attachment.task_id AS taskId,
-        attachment.subtask_id AS subtaskId, attachment.original_file_name AS originalFileName,
+        attachment.subtask_id AS subtaskId, attachment.completion_summary_entry_id AS completionSummaryEntryId,
+        attachment.subtask_work_note_entry_id AS subtaskWorkNoteEntryId, attachment.original_file_name AS originalFileName,
         attachment.storage_key AS storageKey, attachment.mime_type AS mimeType,
         attachment.file_extension AS fileExtension, attachment.size_bytes AS sizeBytes,
         attachment.uploaded_by_user_id AS uploadedByUserId,
@@ -108,15 +109,15 @@ export const taskDetailsRepository = {
 
   async findAttachmentAccess(id: string) {
     const pool=await getDatabasePool();
-    const result=await pool.request().input("id",sql.UniqueIdentifier,id).query<{ownerUserId:number;taskId:number|string|null;subtaskId:number|string|null;uploadedByUserId:number}>(`
+    const result=await pool.request().input("id",sql.UniqueIdentifier,id).query<{ownerUserId:number;taskId:number|string|null;subtaskId:number|string|null;uploadedByUserId:number;completionSummaryEntryId?:number|string|null}>(`
       SELECT TOP(1) attachment.owner_user_id AS ownerUserId,
         COALESCE(attachment.task_id,subtask.task_id) AS taskId,
-        attachment.subtask_id AS subtaskId, attachment.uploaded_by_user_id AS uploadedByUserId
+        attachment.subtask_id AS subtaskId, attachment.completion_summary_entry_id AS completionSummaryEntryId, attachment.uploaded_by_user_id AS uploadedByUserId
       FROM dbo.TM_attachments attachment
       LEFT JOIN dbo.TM_subtasks subtask ON subtask.id=attachment.subtask_id AND subtask.owner_user_id=attachment.owner_user_id
       WHERE attachment.id=@id AND attachment.deleted_at_utc IS NULL;`);
     const row=result.recordset[0];
-    return row && row.taskId!==null ? {ownerUserId:Number(row.ownerUserId),taskId:Number(row.taskId),subtaskId:row.subtaskId===null?null:Number(row.subtaskId),uploadedByUserId:Number(row.uploadedByUserId)} : null;
+    return row && row.taskId!==null ? {ownerUserId:Number(row.ownerUserId),taskId:Number(row.taskId),subtaskId:row.subtaskId===null?null:Number(row.subtaskId),uploadedByUserId:Number(row.uploadedByUserId),...(row.completionSummaryEntryId!=null?{completionSummaryEntryId:Number(row.completionSummaryEntryId)}:{})} : null;
   },
 
   async createSubtask(
@@ -218,6 +219,8 @@ export const taskDetailsRepository = {
       mime: string;
       extension: string;
       size: number;
+      completionSummaryEntryId?: number;
+      subtaskWorkNoteEntryId?: number;
     },
   ) {
     const result = await transaction
@@ -230,15 +233,18 @@ export const taskDetailsRepository = {
       .input("key", sql.VarChar(500), values.key)
       .input("mime", sql.VarChar(255), values.mime)
       .input("extension", sql.VarChar(20), values.extension)
-      .input("size", sql.BigInt, values.size).query<AttachmentRecord>(`INSERT dbo.TM_attachments
-        (owner_user_id,uploaded_by_user_id,task_id,subtask_id,original_file_name,storage_key,mime_type,file_extension,size_bytes)
+      .input("size", sql.BigInt, values.size)
+      .input("summaryEntryId",sql.BigInt,values.completionSummaryEntryId??null)
+      .input("subtaskNoteId",sql.BigInt,values.subtaskWorkNoteEntryId??null).query<AttachmentRecord>(`INSERT dbo.TM_attachments
+        (owner_user_id,uploaded_by_user_id,task_id,subtask_id,original_file_name,storage_key,mime_type,file_extension,size_bytes,completion_summary_entry_id,subtask_work_note_entry_id)
         OUTPUT inserted.id,inserted.task_id AS taskId,inserted.subtask_id AS subtaskId,
         inserted.original_file_name AS originalFileName,inserted.storage_key AS storageKey,
         inserted.mime_type AS mimeType,inserted.file_extension AS fileExtension, inserted.size_bytes AS sizeBytes,
         inserted.uploaded_by_user_id AS uploadedByUserId,
         CONVERT(NVARCHAR(20), @uploadedByUserId) AS uploadedByName,
-        inserted.uploaded_at_utc AS uploadedAtUtc
-        VALUES(@ownerUserId,@uploadedByUserId,@taskId,@subtaskId,@name,@key,@mime,@extension,@size);`);
+        inserted.uploaded_at_utc AS uploadedAtUtc,inserted.completion_summary_entry_id AS completionSummaryEntryId,
+        inserted.subtask_work_note_entry_id AS subtaskWorkNoteEntryId
+        VALUES(@ownerUserId,@uploadedByUserId,@taskId,@subtaskId,@name,@key,@mime,@extension,@size,@summaryEntryId,@subtaskNoteId);`);
     return result.recordset[0] ?? null;
   },
 
@@ -248,7 +254,8 @@ export const taskDetailsRepository = {
       .input("ownerUserId", sql.Int, ownerUserId)
       .input("id", sql.UniqueIdentifier, id)
       .query<AttachmentRecord>(`SELECT TOP(1) attachment.id,attachment.task_id AS taskId,
-        attachment.subtask_id AS subtaskId,attachment.original_file_name AS originalFileName,
+        attachment.subtask_id AS subtaskId,attachment.completion_summary_entry_id AS completionSummaryEntryId,
+        attachment.subtask_work_note_entry_id AS subtaskWorkNoteEntryId,attachment.original_file_name AS originalFileName,
         attachment.storage_key AS storageKey,attachment.mime_type AS mimeType,
         attachment.file_extension AS fileExtension,attachment.size_bytes AS sizeBytes,
         attachment.uploaded_by_user_id AS uploadedByUserId,
@@ -274,6 +281,7 @@ export const taskDetailsRepository = {
         WHERE id=@id AND owner_user_id=@ownerUserId AND deleted_at_utc IS NULL;`);
   },
 };
+
 
 
 

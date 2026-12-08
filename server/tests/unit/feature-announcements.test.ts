@@ -9,7 +9,7 @@ const { query, input, request } = vi.hoisted(() => {
   return { query, input, request };
 });
 vi.mock('../../src/database/sql.js', () => ({
-  sql: { Int: 'Int', VarChar: 'VarChar' },
+  sql: { Int: 'Int', VarChar: (length: number) => length === 80 ? 'VarChar' : `VarChar(${length})` },
   getDatabasePool: vi.fn(async () => ({ request })),
 }));
 
@@ -39,3 +39,4 @@ describe('user-scoped and release-scoped feature announcements', () => {
     expect(statement).toContain('INSERT dbo.TM_feature_announcement_views');
   });
 });
+

@@ -18,7 +18,7 @@ vi.mock('../../src/database/sql.js',()=>({
           totalAssignments:'2',completedAssignments:'1',total:'1'}]};
       },
     };
-  }})
+  }}))
 }));
 vi.mock('../../src/shared/utils/date.utils.js',()=>({getCurrentDateInAppTimeZone:()=> '2026-10-20'}));
 
@@ -51,3 +51,4 @@ describe('work dashboard permissions and query contract',()=>{
     expect(queries[1]?.sqlText).toContain('createdAtUtc DESC');
   });
 });
+

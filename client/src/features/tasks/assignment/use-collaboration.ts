@@ -25,7 +25,7 @@ export function useCollaborativeAssignments(taskId:number|null,enabled:boolean){
     collaborativeApi.setChildTeam(taskId!,subtaskId,mode,userIds))
   const proxy=useCollaborationMutation(({assignmentId,proxyUserId}:{assignmentId:number;proxyUserId:number|null})=>
     collaborativeApi.setProxy(assignmentId,proxyUserId))
-  const note=useCollaborationMutation(({assignmentId,note}:{assignmentId:number;note:string})=>collaborativeApi.addNote(assignmentId,note))
+  const note=useCollaborationMutation(({assignmentId,note,files}:{assignmentId:number;note:string;files?:File[]})=>collaborativeApi.addNote(assignmentId,note,files))
   const editNote=useCollaborationMutation(({assignmentId,noteId,editVersion,note}:{assignmentId:number;noteId:number;editVersion:number;note:string})=>
     collaborativeApi.editNote(assignmentId,noteId,editVersion,note))
   const deleteNote=useCollaborationMutation(({assignmentId,noteId,editVersion}:{assignmentId:number;noteId:number;editVersion:number})=>
@@ -35,6 +35,7 @@ export function useCollaborativeAssignments(taskId:number|null,enabled:boolean){
   const removeFile=useCollaborationMutation((id:string)=>collaborativeApi.removeFile(id))
   return {query,team,childTeam,proxy,note,editNote,deleteNote,complete,upload,removeFile}
 }
+
 
 
 

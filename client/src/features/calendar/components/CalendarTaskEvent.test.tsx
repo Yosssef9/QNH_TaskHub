@@ -61,7 +61,7 @@ describe('CalendarTaskEvent tooltip', () => {
       </TooltipProvider>,
     )
 
-    await user.hover(screen.getByText('Prepare monthly report'))
+    await user.hover(screen.getByText('Prepare monthly report', { selector: 'span.truncate' }))
 
     expect(await screen.findByText('Reports')).toBeVisible()
     expect(screen.getByText('In progress')).toBeVisible()
@@ -78,7 +78,7 @@ describe('CalendarTaskEvent tooltip', () => {
       </TooltipProvider>,
     )
 
-    await user.hover(screen.getByText('Prepare board pack'))
+    await user.hover(screen.getByText('Prepare board pack', { selector: 'span.truncate' }))
 
     expect(await screen.findByText('Q3 Governance')).toBeVisible()
     expect(screen.getByText('Board readiness')).toBeVisible()
@@ -93,7 +93,8 @@ describe('CalendarTaskEvent tooltip', () => {
     )
 
     expect(container.querySelector('[data-calendar-search-highlight="true"]')).toBeInTheDocument()
-    expect(screen.getByText('Prepare monthly report')).toBeVisible()
+    expect(screen.getByText('Prepare monthly report', { selector: 'span.truncate' })).toBeVisible()
   })
 
 })
+

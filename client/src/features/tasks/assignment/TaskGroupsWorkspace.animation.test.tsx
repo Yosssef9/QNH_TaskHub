@@ -8,7 +8,11 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }))
 
-vi.mock('@tanstack/react-query', () => ({
+vi.mock('@/features/auth/hooks/use-current-user', () => ({ useCurrentUser: () => ({ data: { user: { userId: 1 } } }) }))
+
+vi.mock('@tanstack/react-query', async importOriginal => ({
+  ...await importOriginal<typeof import('@tanstack/react-query')>(),
+  useQuery: () => ({ data: {} }),
   useInfiniteQuery: () => ({
     data: { pages: [{ items: [], total: 0 }] },
     isPending: false,
@@ -71,3 +75,4 @@ describe('TaskGroupsWorkspace smooth accordions', () => {
     await screen.findByText('Child')
   })
 })
+

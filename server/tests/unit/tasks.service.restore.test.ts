@@ -1,3 +1,5 @@
+import { meetingActionItemsRepository } from "../../src/modules/meeting-action-items/meeting-action-items.repository.js";
+import { generalTaskAssignmentsRepository } from "../../src/modules/general-task-assignments/general-task-assignments.repository.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const accessPermissions = vi.hoisted(() => ({
@@ -58,6 +60,8 @@ const deletedKpiTask = {
 
 describe("task restore container protection", () => {
   beforeEach(() => {
+    vi.spyOn(meetingActionItemsRepository, "findContext").mockResolvedValue(null);
+    vi.spyOn(generalTaskAssignmentsRepository, "findContext").mockResolvedValue(null);
     accessPermissions.listUserPermissions.mockReset();
     accessPermissions.listUserPermissions.mockResolvedValue([
       {
@@ -100,4 +104,5 @@ describe("task restore container protection", () => {
     expect(repository.setDeleted).not.toHaveBeenCalled();
   });
 });
+
 

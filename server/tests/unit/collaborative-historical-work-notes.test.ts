@@ -6,7 +6,8 @@ import { resolveTaskAccess, type ResolvedTaskAccess } from '../../src/modules/me
 import { taskDetailsRepository } from '../../src/modules/task-details/task-details.repository.js';
 import { taskDetailsService } from '../../src/modules/task-details/task-details.service.js';
 import { tasksRepository } from '../../src/modules/tasks/tasks.repository.js';
-import { OWNER, ASSIGNEE, TASK, SUBTASK, taskRecord, subtaskRecord, actionContext } from '../fixtures/meeting-action-items.fixture.js';
+import * as storage from "../../src/modules/task-details/attachment-storage.js";
+import { OWNER, ASSIGNEE, TASK, SUBTASK, FILE, taskRecord, subtaskRecord, attachmentRecord, actionContext } from '../fixtures/meeting-action-items.fixture.js';
 
 vi.mock('../../src/modules/meeting-action-items/meeting-action-items.access.js', () => ({ resolveTaskAccess: vi.fn() }));
 const PEER = 301, PROXY = 302, SIBLING = SUBTASK + 1;
@@ -82,7 +83,7 @@ describe('Historical work notes after collaborative activation', () => {
   it('denies original note content even when a meeting viewer has a stale matching child row', async () => {
     vi.mocked(resolveTaskAccess).mockResolvedValue(access('VIEWER',{context:actionContext(),generalAssignment:null}));
     const details = await taskDetailsService.get(ASSIGNEE,TASK);
-    expect(details.subtasks[0]?.workNoteEntries).toEqual([]);
+    expect(details.subtasks).toEqual([]);
   });
   it('does not expose work notes through a share', async () => {
     vi.mocked(resolveTaskAccess).mockResolvedValue(access('VIEWER',{sharedPermission:'VIEW'}));
@@ -105,5 +106,100 @@ describe('Historical work notes after collaborative activation', () => {
   it('rejects a user who no longer has any task access', async () => {
     vi.mocked(resolveTaskAccess).mockResolvedValue(null);
     await expect(taskDetailsService.get(ASSIGNEE,TASK)).rejects.toMatchObject({statusCode:404});
+  });
+});
+
+
+describe('Preserved main summaries and original files', () => {
+  const summaries = [
+    {id:10, authorUserId:ASSIGNEE, authorName:'Original author', content:'Original summary', createdAtUtc, editedAtUtc:null, editVersion:0},
+    {id:11, authorUserId:PEER, authorName:'Peer', content:'Private summary', createdAtUtc, editedAtUtc:null, editVersion:0},
+  ];
+  const ownFile=attachmentRecord({id:FILE,taskId:null,subtaskId:SUBTASK,uploadedByUserId:ASSIGNEE});
+  const peerFile=attachmentRecord({id:'33333333-3333-4333-8333-333333333333',taskId:null,subtaskId:SUBTASK,uploadedByUserId:PEER});
+  beforeEach(()=>{
+    vi.mocked(general.listCompletionSummaryEntries).mockResolvedValue(summaries);
+    vi.mocked(tasksRepository.findOwnedById).mockResolvedValue(taskRecord({completionSummary:'Unattributed summary'}));
+    vi.mocked(collaborationRepository.activeAssignments).mockResolvedValue([
+      member(ASSIGNEE,null),member(ASSIGNEE,SUBTASK),member(PEER,SUBTASK),
+    ]);
+    vi.mocked(taskDetailsRepository.listAttachments).mockResolvedValue([ownFile,peerFile]);
+    vi.spyOn(taskDetailsRepository,'findAttachmentAccess').mockResolvedValue({taskId:TASK,ownerUserId:OWNER,subtaskId:SUBTASK,uploadedByUserId:ASSIGNEE});
+    vi.spyOn(taskDetailsRepository,'findAttachment').mockResolvedValue(ownFile);
+    vi.spyOn(storage,'readAttachment').mockResolvedValue(Buffer.from('original'));
+  });
+  it('restores the original author’s summary and file without exposing another author’s history',async()=>{
+    const details=await taskDetailsService.get(ASSIGNEE,TASK);
+    expect(details.completionSummaryEntries).toEqual([summaries[0]]);
+    expect(details.task.completionSummary).toBeNull();
+    expect(details.attachments.map(file=>file.id)).toEqual([FILE]);
+    expect((await taskDetailsService.download(ASSIGNEE,FILE)).buffer.toString()).toBe('original');
+  });
+  it('keeps the owner’s full original history',async()=>{
+    vi.mocked(resolveTaskAccess).mockResolvedValue(access('OWNER'));
+    const details=await taskDetailsService.get(OWNER,TASK);
+    expect(details.completionSummaryEntries).toEqual(summaries);
+    expect(details.task.completionSummary).toBe('Unattributed summary');
+    expect(details.attachments).toHaveLength(2);
+  });
+  it('does not confuse child membership with main assignment authorization',async()=>{
+    vi.mocked(collaborationRepository.activeAssignments).mockResolvedValue([member(ASSIGNEE,SUBTASK)]);
+    expect((await taskDetailsService.get(ASSIGNEE,TASK)).completionSummaryEntries).toEqual([]);
+  });
+  it('does not grant access to a peer via a known file URL',async()=>{
+    const details=await taskDetailsService.get(PEER,TASK);
+    expect(details.completionSummaryEntries).toEqual([]);
+    expect(details.attachments.map(file=>file.id)).toEqual([peerFile.id]);
+    await expect(taskDetailsService.download(PEER,FILE)).rejects.toMatchObject({statusCode:404});
+    expect(storage.readAttachment).not.toHaveBeenCalled();
+  });
+  it('does not restore access after revocation or via a new proxy',async()=>{
+    vi.mocked(collaborationRepository.activeAssignments).mockResolvedValue([member(ASSIGNEE,SUBTASK,{isActive:false}),member(PEER,SUBTASK,{proxyUserId:ASSIGNEE})]);
+    await expect(taskDetailsService.download(ASSIGNEE,FILE)).rejects.toMatchObject({statusCode:404});
+    expect((await taskDetailsService.get(ASSIGNEE,TASK)).attachments).toEqual([]);
+  });
+  it('keeps direct assigned access when the same employee also has a share',async()=>{
+    vi.mocked(resolveTaskAccess).mockResolvedValue(access('ASSIGNEE',{sharedPermission:'VIEW'}));
+    const details=await taskDetailsService.get(ASSIGNEE,TASK);
+    expect(details.completionSummaryEntries).toEqual([summaries[0]]);
+    expect(details.attachments.map(file=>file.id)).toEqual([FILE]);
+    expect((await taskDetailsService.download(ASSIGNEE,FILE)).buffer.toString()).toBe('original');
+  });
+  it('denies share-only access to original private files and notes',async()=>{
+    vi.mocked(resolveTaskAccess).mockResolvedValue(access('VIEWER',{sharedPermission:'VIEW'}));
+    const details=await taskDetailsService.get(ASSIGNEE,TASK);
+    expect(details.completionSummaryEntries).toEqual([]);
+    expect(details.attachments).toEqual([]);
+    await expect(taskDetailsService.download(ASSIGNEE,FILE)).rejects.toMatchObject({statusCode:404});
+  });
+});
+
+
+
+describe('Linked main-summary attachment privacy',()=>{
+  const linked=attachmentRecord({id:FILE,taskId:TASK,subtaskId:null,uploadedByUserId:ASSIGNEE,completionSummaryEntryId:10});
+  const generalFile=attachmentRecord({id:'44444444-4444-4444-8444-444444444444',taskId:TASK,subtaskId:null,uploadedByUserId:OWNER});
+  beforeEach(()=>{
+    vi.mocked(taskDetailsRepository.listAttachments).mockResolvedValue([linked,generalFile]);
+    vi.spyOn(taskDetailsRepository,'findAttachmentAccess').mockResolvedValue({taskId:TASK,ownerUserId:OWNER,subtaskId:null,uploadedByUserId:ASSIGNEE,completionSummaryEntryId:10});
+    vi.spyOn(taskDetailsRepository,'findAttachment').mockResolvedValue(linked);
+    vi.spyOn(storage,'readAttachment').mockResolvedValue(Buffer.from('linked'));
+    vi.mocked(collaborationRepository.activeAssignments).mockResolvedValue([member(ASSIGNEE,null),member(PEER,null)]);
+  });
+  it('keeps the original author’s main-summary file visible and downloadable',async()=>{
+    expect((await taskDetailsService.get(ASSIGNEE,TASK)).attachments.map(file=>file.id)).toEqual([FILE,generalFile.id]);
+    expect((await taskDetailsService.download(ASSIGNEE,FILE)).buffer.toString()).toBe('linked');
+  });
+  it('does not leak a linked main file to another collaborator or share-only viewer',async()=>{
+    expect((await taskDetailsService.get(PEER,TASK)).attachments.map(file=>file.id)).toEqual([generalFile.id]);
+    await expect(taskDetailsService.download(PEER,FILE)).rejects.toMatchObject({statusCode:404});
+    vi.mocked(resolveTaskAccess).mockResolvedValue(access('VIEWER',{sharedPermission:'VIEW'}));
+    expect((await taskDetailsService.get(ASSIGNEE,TASK)).attachments.map(file=>file.id)).toEqual([generalFile.id]);
+    await expect(taskDetailsService.download(ASSIGNEE,FILE)).rejects.toMatchObject({statusCode:404});
+  });
+  it('does not let a child-only assignment expose a linked parent file',async()=>{
+    vi.mocked(collaborationRepository.activeAssignments).mockResolvedValue([member(ASSIGNEE,SUBTASK)]);
+    expect((await taskDetailsService.get(ASSIGNEE,TASK)).attachments.map(file=>file.id)).toEqual([generalFile.id]);
+    await expect(taskDetailsService.download(ASSIGNEE,FILE)).rejects.toMatchObject({statusCode:404});
   });
 });

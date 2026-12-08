@@ -13,7 +13,9 @@ describe("Meeting workspace schemas", () => {
   it("accepts a revision-based reschedule request", () => {
     const result = createMeetingRescheduleBodySchema.safeParse({
       meetingRowVersion: "0x0000000000000001",
+      meetingMode: "ROOM",
       roomId: 7,
+      onlineJoinUrl: null,
       startAtUtc: "2026-09-10T08:00:00.000Z",
       endAtUtc: "2026-09-10T09:00:00.000Z",
     });
@@ -23,7 +25,9 @@ describe("Meeting workspace schemas", () => {
   it("rejects an invalid reschedule window", () => {
     const result = createMeetingRescheduleBodySchema.safeParse({
       meetingRowVersion: "0x0000000000000001",
+      meetingMode: "ROOM",
       roomId: 7,
+      onlineJoinUrl: null,
       startAtUtc: "2026-09-10T09:00:00.000Z",
       endAtUtc: "2026-09-10T08:00:00.000Z",
     });
@@ -57,6 +61,7 @@ describe("Meeting workspace schemas", () => {
       title: "IT Monthly Review",
       description: "Reusable agenda",
       durationMinutes: 60,
+      meetingMode: "ROOM",
       defaultRoomId: 4,
       organizerAttending: true,
       attendeeUserIds: [11, 12],
@@ -87,3 +92,4 @@ describe("Meeting workspace schemas", () => {
   });
 
 });
+

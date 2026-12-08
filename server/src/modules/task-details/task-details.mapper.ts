@@ -27,6 +27,8 @@ export function mapSubtask(record: SubtaskRecord): Subtask {
 export function mapAttachment(record: AttachmentRecord): Attachment {
   return {
     id: record.id,
+    ...(record.completionSummaryEntryId!=null ? {completionSummaryEntryId:Number(record.completionSummaryEntryId)} : {}),
+    ...(record.subtaskWorkNoteEntryId!=null ? {subtaskWorkNoteEntryId:Number(record.subtaskWorkNoteEntryId)} : {}),
     taskId:
       record.taskId === null ? null : parsePositiveIntegerId(record.taskId, "task id"),
     subtaskId:
@@ -62,3 +64,4 @@ export function mapActivity(record: ActivityRecord): TaskActivity {
     createdAtUtc: record.createdAtUtc.toISOString(),
   };
 }
+

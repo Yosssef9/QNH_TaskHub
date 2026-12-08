@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   pool: vi.fn(), sendMail: vi.fn(), verify: vi.fn(),
-  env: { EMAIL_FROM_NAME: "QNH TaskHub", EMAIL_FROM_ADDRESS: "sender@example.invalid", SMTP_HOST: "unused", SMTP_PORT: 587, SMTP_REQUIRE_TLS: true },
+  env: { EMAIL_FROM_NAME: "QNH TaskHub", EMAIL_FROM_ADDRESS: "sender@example.invalid", SMTP_HOST: "unused", SMTP_PORT: 587, SMTP_REQUIRE_TLS: true, MEETING_REPORT_GRACE_MINUTES: 30 },
 }));
 vi.mock("../../src/database/sql.js", () => ({
   getDatabasePool: mocks.pool,
@@ -114,3 +114,4 @@ describe("Automatic report SQL/SMTP contracts (mocked adapters, not live integra
     assert.doesNotMatch(sql, /DROP TABLE|DELETE FROM|DROP CONSTRAINT UQ_TM_email_outbox_dedupe/i);
   });
 });
+

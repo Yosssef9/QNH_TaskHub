@@ -1,5 +1,6 @@
 import { Router, type Router as ExpressRouter } from "express";
 import { z } from "zod";
+import { uploadWorkUpdate } from "../task-details/attachment-upload.middleware.js";
 import { taskDetailsRepository } from "../task-details/task-details.repository.js";
 import { verifyPortalJwt } from "../../middleware/verifyPortalJwt.middleware.js";
 import { resolveTaskHubAccess } from "../../middleware/resolveTaskHubAccess.middleware.js";
@@ -55,10 +56,10 @@ generalTaskAssignmentsRouter.patch("/subtask/:subtaskId/work-notes",
       message:"Work Notes are now separate, author-attributed entries. Refresh TaskHub to add a new note."});
   });
 generalTaskAssignmentsRouter.post("/subtask/:subtaskId/work-notes",
-  validateRequest({params:generalSubtaskIdSchema,body:workNotesBodySchema}),async(req,res)=>{
+  uploadWorkUpdate, validateRequest({params:generalSubtaskIdSchema,body:workNotesBodySchema}),async(req,res)=>{
     const {subtaskId}=getValidatedRequestPart<{subtaskId:number}>(req,"params");
     const {workNotes}=getValidatedRequestPart<{workNotes:string|null}>(req,"body");
-    res.json({success:true,data:await service.saveWorkNotes(actor(req),subtaskId,workNotes)});
+    res.json({success:true,data:await service.saveWorkNotes(actor(req),subtaskId,workNotes,Array.isArray(req.files)?req.files:[])});
   });
 const workNoteParams=generalSubtaskIdSchema.extend({noteId:z.coerce.number().int().positive()});
 const workNoteEditBody=z.object({workNotes:z.string().trim().min(1).max(4000),editVersion:z.number().int().min(0)}).strict();
@@ -82,10 +83,10 @@ generalTaskAssignmentsRouter.patch("/task/:taskId/completion-summary",
       message:"Completion Summaries are now author-attributed entries. Refresh TaskHub to add a new summary."});
   });
 generalTaskAssignmentsRouter.post("/task/:taskId/completion-summary",
-  validateRequest({params:generalTaskIdSchema,body:completionSummaryBodySchema}),async(req,res)=>{
+  uploadWorkUpdate, validateRequest({params:generalTaskIdSchema,body:completionSummaryBodySchema}),async(req,res)=>{
     const {taskId}=getValidatedRequestPart<{taskId:number}>(req,"params");
     const {completionSummary}=getValidatedRequestPart<{completionSummary:string|null}>(req,"body");
-    res.json({success:true,data:await service.saveCompletionSummary(actor(req),taskId,completionSummary)});
+    res.json({success:true,data:await service.saveCompletionSummary(actor(req),taskId,completionSummary,Array.isArray(req.files)?req.files:[])});
   });
 
 const completionSummaryParams=generalTaskIdSchema.extend({entryId:z.coerce.number().int().positive()});
@@ -139,6 +140,7 @@ generalTaskAssignmentsRouter.get('/eligible-users/:userId',
     if(!user) throw new AppError({statusCode:404,code:'TASK_ASSIGNEE_INVALID',message:'Assignee not found.'});
     res.json({success:true,data:user});
   });
+
 
 
 

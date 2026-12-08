@@ -31,6 +31,18 @@ export interface CollaborativeAssignmentRow {
 function requestFor(transaction?: DatabaseTransaction) {
   return transaction ? transaction.request() : getDatabasePool().then(pool => pool.request());
 }
+// Use the same historical read predicate for members, notes, and files. A revoked
+// proxy does not inherit the principal's old assignment when the principal returns.
+const snapshotAssignmentReadPredicate = `(
+  (a.subtask_id IS NULL OR EXISTS (SELECT 1 FROM dbo.TM_subtasks historyChild
+    WHERE historyChild.id=a.subtask_id AND historyChild.task_id=a.task_id AND historyChild.deleted_at_utc IS NULL))
+  AND ((a.is_active=1 AND (a.assignee_user_id=@actorId OR a.proxy_user_id=@actorId))
+    OR (a.is_active=0 AND a.assignee_user_id=@actorId AND EXISTS (
+      SELECT 1 FROM dbo.TM_collaboration_assignments currentMember
+      WHERE currentMember.task_id=a.task_id AND currentMember.assignee_user_id=@actorId
+        AND currentMember.is_active=1 AND (currentMember.subtask_id=a.subtask_id OR
+          (currentMember.subtask_id IS NULL AND a.subtask_id IS NULL))))))`;
+
 export const collaborationRepository = {
   async task(taskId: number, transaction?: DatabaseTransaction): Promise<CollaborativeTaskRow | null> {
     const request = await requestFor(transaction);
@@ -230,14 +242,15 @@ export const collaborationRepository = {
         WHERE assignment.id=@id;
       `);
   },
-  async addNote(assignmentId:number,actorId:number,note:string,transaction:DatabaseTransaction):Promise<void>{
-    await transaction.request().input('assignmentId',sql.BigInt,assignmentId)
+  async addNote(assignmentId:number,actorId:number,note:string,transaction:DatabaseTransaction):Promise<number>{
+    const result=await transaction.request().input('assignmentId',sql.BigInt,assignmentId)
       .input('actorId',sql.Int,actorId).input('note',sql.NVarChar(4000),note)
-      .query(`INSERT dbo.TM_collaboration_work_entries(assignment_id,author_user_id,note)
-        VALUES(@assignmentId,@actorId,@note);
+      .query<{id:number|string}>(`INSERT dbo.TM_collaboration_work_entries(assignment_id,author_user_id,note)
+        OUTPUT inserted.id VALUES(@assignmentId,@actorId,@note);
         UPDATE dbo.TM_collaboration_assignments SET state='IN_PROGRESS'
         WHERE id=@assignmentId AND is_active=1 AND state='TODO';`);
     await this.event(assignmentId,actorId,'NOTE_ADDED',transaction);
+    return Number(result.recordset[0]!.id);
   },
   async reviseNote(noteId:number,assignmentId:number,actorId:number,version:number,
       action:'EDIT'|'DELETE',content:string|null,transaction:DatabaseTransaction):Promise<boolean>{
@@ -347,8 +360,7 @@ export const collaborationRepository = {
           p.USER_NAME AS userName,p.USER_CODE AS userCode,p.email
           FROM dbo.TM_collaboration_assignments a JOIN dbo.users p ON p.USER_ID=a.assignee_user_id
           LEFT JOIN dbo.users proxyPerson ON proxyPerson.USER_ID=a.proxy_user_id
-          WHERE a.task_id=@taskId AND (@actorId=@ownerId OR a.is_active=1 AND
-            (a.assignee_user_id=@actorId OR a.proxy_user_id=@actorId))
+          WHERE a.task_id=@taskId AND (@actorId=@ownerId OR ${snapshotAssignmentReadPredicate})
           ORDER BY a.subtask_id,a.id;`),
       pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
         .query(`SELECT e.id,e.assignment_id AS assignmentId,e.note,e.created_at_utc AS createdAtUtc,e.edited_at_utc AS editedAtUtc,e.edit_version AS editVersion,
@@ -356,11 +368,10 @@ export const collaborationRepository = {
           FROM dbo.TM_collaboration_work_entries e JOIN dbo.TM_collaboration_assignments a ON a.id=e.assignment_id
           LEFT JOIN dbo.users author ON author.USER_ID=e.author_user_id
           WHERE a.task_id=@taskId AND e.deleted_at_utc IS NULL
-            AND (@actorId=@ownerId OR a.is_active=1 AND
-            (a.assignee_user_id=@actorId OR a.proxy_user_id=@actorId))
+            AND (@actorId=@ownerId OR ${snapshotAssignmentReadPredicate})
           ORDER BY e.created_at_utc,e.id;`),
       pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
-        .query(`SELECT f.id,f.assignment_id AS assignmentId,f.original_file_name AS originalFileName,
+        .query(`SELECT f.id,f.assignment_id AS assignmentId,f.work_entry_id AS workEntryId,f.original_file_name AS originalFileName,
           f.size_bytes AS sizeBytes,f.mime_type AS mimeType, f.file_extension AS fileExtension,
           f.uploaded_by_user_id AS uploadedByUserId,
           COALESCE(uploader.USER_NAME,uploader.USER_CODE) AS uploadedByName,
@@ -368,8 +379,7 @@ export const collaborationRepository = {
           FROM dbo.TM_collaboration_files f JOIN dbo.TM_collaboration_assignments a ON a.id=f.assignment_id
           LEFT JOIN dbo.users uploader ON uploader.USER_ID=f.uploaded_by_user_id
           WHERE a.task_id=@taskId AND f.deleted_at_utc IS NULL
-            AND (@actorId=@ownerId OR a.is_active=1 AND
-              (a.assignee_user_id=@actorId OR a.proxy_user_id=@actorId))
+            AND (@actorId=@ownerId OR ${snapshotAssignmentReadPredicate})
           ORDER BY f.uploaded_at_utc,f.id;`),
       pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
         .query(`SELECT subtask_id AS subtaskId,assignment_mode AS mode
@@ -404,6 +414,7 @@ export const collaborationRepository = {
         id:Number(note.id),assignmentId:Number(note.assignmentId)})),
       files:files.recordset.map(file=>({...file,
         assignmentId:Number(file.assignmentId),sizeBytes:Number(file.sizeBytes),
+        ...(file.workEntryId!=null?{workEntryId:Number(file.workEntryId)}:{}),
         originalFileName:recoverAttachmentFileName(file.originalFileName)})),
       modes:modes.recordset.map(mode=>({...mode,subtaskId:Number(mode.subtaskId)})),
       progress:progress.recordset.map(item=>({...item,
@@ -426,6 +437,13 @@ export const collaborationRepository = {
       WHERE f.id=@id AND f.deleted_at_utc IS NULL;`);
     return result.recordset[0]??null;
   },
+  async canReadAssignmentHistory(assignmentId:number,actorId:number):Promise<boolean>{
+    const request=await requestFor();
+    const result=await request.input('assignmentId',sql.BigInt,assignmentId).input('actorId',sql.Int,actorId)
+      .query<{id:number}>(`SELECT TOP(1) 1 id FROM dbo.TM_collaboration_assignments a
+        WHERE a.id=@assignmentId AND ${snapshotAssignmentReadPredicate};`);
+    return Boolean(result.recordset[0]);
+  },
   async deleteOwnFile(id:string,actorId:number,transaction:DatabaseTransaction):Promise<boolean>{
     const result=await transaction.request().input('id',sql.UniqueIdentifier,id)
       .input('actorId',sql.Int,actorId).query(`
@@ -436,17 +454,19 @@ export const collaborationRepository = {
           AND a.is_active=1 AND (a.assignee_user_id=@actorId OR a.proxy_user_id=@actorId);`);
     return result.rowsAffected[0]===1;
   },
-  async attachFile(assignmentId:number,actorId:number,metadata:{name:string;key:string;mime:string;extension:string;size:number},transaction:DatabaseTransaction):Promise<string>{
+  async attachFile(assignmentId:number,actorId:number,metadata:{name:string;key:string;mime:string;extension:string;size:number;workEntryId?:number},transaction:DatabaseTransaction):Promise<string>{
     const result=await transaction.request().input('assignmentId',sql.BigInt,assignmentId)
       .input('actorId',sql.Int,actorId).input('name',sql.NVarChar(255),metadata.name)
       .input('key',sql.NVarChar(255),metadata.key).input('mime',sql.NVarChar(150),metadata.mime)
-      .input('extension',sql.NVarChar(20),metadata.extension).input('size',sql.BigInt,metadata.size)
+      .input('extension',sql.NVarChar(20),metadata.extension).input('size',sql.BigInt,metadata.size).input('workEntryId',sql.BigInt,metadata.workEntryId??null)
       .query<{id:string}>(`INSERT dbo.TM_collaboration_files
-        (assignment_id,uploaded_by_user_id,original_file_name,storage_key,mime_type,file_extension,size_bytes)
-        OUTPUT inserted.id id VALUES(@assignmentId,@actorId,@name,@key,@mime,@extension,@size);`);
+        (assignment_id,uploaded_by_user_id,original_file_name,storage_key,mime_type,file_extension,size_bytes,work_entry_id)
+        OUTPUT inserted.id id VALUES(@assignmentId,@actorId,@name,@key,@mime,@extension,@size,@workEntryId);`);
     await this.event(assignmentId,actorId,'FILE_ADDED',transaction,metadata.name);
     return result.recordset[0]!.id;
   },
 };
+
+
 
 

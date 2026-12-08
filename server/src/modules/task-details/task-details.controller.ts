@@ -1,5 +1,6 @@
 import type { Request, RequestHandler } from "express";
 
+import { safeAttachmentPreviewMime } from "../../shared/utils/attachment-preview-mime.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { getValidatedRequestPart } from "../../shared/http/validated-request.js";
 import type { ApiSuccessResponse } from "../../shared/types/result.js";
@@ -101,7 +102,9 @@ export const uploadSubtaskAttachment: RequestHandler = async (req, res) => {
 export const downloadAttachment: RequestHandler = async (req, res) => {
   const { attachmentId } = getValidatedRequestPart<AttachmentIdParams>(req, "params");
   const { attachment, buffer } = await taskDetailsService.download(ownerId(req), attachmentId);
-  res.setHeader("Content-Type", attachment.mimeType);
+  res.setHeader("Content-Type", "application/octet-stream");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader(
     "Content-Disposition",
     `attachment; filename*=UTF-8''${encodeURIComponent(attachment.originalFileName)}`,
@@ -112,7 +115,8 @@ export const downloadAttachment: RequestHandler = async (req, res) => {
 export const previewAttachment: RequestHandler = async (req, res) => {
   const { attachmentId } = getValidatedRequestPart<AttachmentIdParams>(req, "params");
   const { attachment, buffer } = await taskDetailsService.download(ownerId(req), attachmentId);
-  res.setHeader("Content-Type", attachment.mimeType);
+  res.setHeader("Content-Type", safeAttachmentPreviewMime(attachment.originalFileName, buffer));
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader(
     "Content-Disposition",
     `inline; filename*=UTF-8''${encodeURIComponent(attachment.originalFileName)}`,
@@ -125,3 +129,4 @@ export const deleteAttachment: RequestHandler = async (req, res) => {
   await taskDetailsService.deleteAttachment(ownerId(req), attachmentId);
   res.status(204).send();
 };
+

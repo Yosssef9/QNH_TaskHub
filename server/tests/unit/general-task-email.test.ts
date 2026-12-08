@@ -10,6 +10,11 @@ const STATE = {
   subtaskId: 10, subtaskTitle: "Collect data", subtaskDueDate: new Date("2026-10-17T00:00:00Z"),
   subtaskAssignmentChangedAtUtc: new Date("2026-10-11T09:00:00Z"),
   effectiveSubtaskAssigneeId: 3,
+  isCollaborative: false,
+  collaborativeMainAssignedAtUtc: null, collaborativeChildAssignedAtUtc: null,
+  generalAssignedById: 1, meetingAssignedById: null,
+  proxyAssignedAtUtc: null, proxyAppointedById: null,
+  collaborativeMainAssignedById: null, collaborativeChildAssignedById: null,
 };
 
 function arrange(state: Record<string, unknown> | null = STATE) {
@@ -47,6 +52,7 @@ describe("General assignment email privacy and revalidation",()=>{
     const payload=await buildGeneralAssignmentEmailPayload(3,"GENERAL_ASSIGNMENT_REMOVED",{
       taskId:101,subtaskId:10,eventDate:null,createdAtUtc:at,
     });
+    expect(payload).not.toBeNull();
     expect(JSON.stringify(payload)).not.toContain("Monthly report");
     expect(JSON.stringify(payload)).not.toContain("Collect data");
     const doc=renderGeneralTaskEmail("GENERAL_ASSIGNMENT_REMOVED",payload!,"en",{
@@ -62,3 +68,4 @@ describe("General assignment email privacy and revalidation",()=>{
     })).toBeNull();
   });
 });
+

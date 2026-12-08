@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@/test/setup'
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
 import { TaskTreeWorkspace } from './TaskTreeWorkspace'
@@ -80,7 +80,7 @@ describe('graphical task tree', () => {
     expect(props.onAddTask).toHaveBeenNthCalledWith(2, null)
     expect(props.onAddGroup).toHaveBeenCalledWith(2)
   })
-  it('reflects hierarchy updates and matching IDs from the shared group collection', () => {
+  it('reflects hierarchy updates and matching IDs from the shared group collection', async () => {
     const props = makeProps()
     const { rerender } = render(<TaskTreeWorkspace {...props} />)
     fireEvent.click(node('Finance').getByRole('button', { name: /treeSubgroups/ }))
@@ -90,8 +90,12 @@ describe('graphical task tree', () => {
     ])} matchingIds={new Set([1, 2])} showUngrouped={false} />)
     expect(screen.queryByRole('heading', { name: 'Finance' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Renamed finance' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Planning' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'IT' })).not.toBeInTheDocument()
+    await waitFor(() => {
+      const planning = screen.getByRole('heading', { name: 'Planning' })
+      expect(planning.closest('article')).toHaveAttribute('data-tree-parent', 'root')
+      expect(planning).toHaveAttribute('title', 'Planning')
+      expect(screen.queryByRole('heading', { name: 'IT' })).not.toBeInTheDocument()
+    }, { timeout: 2000 })
   })
 })
 
@@ -185,3 +189,4 @@ it('shows effective branch colors and provides direct focus without toggling chi
   expect(screen.getByRole('heading', { name: 'Planning' }).closest('article')).toHaveAttribute('data-tree-color', '#098B70')
   expect(props.onToggleGroup).not.toHaveBeenCalled()
 })
+

@@ -17,10 +17,12 @@ export function TaskProxyControl({taskId,subtaskId=null,principalUserId,actorUse
   const mutation=useSetTaskProxy()
   useEffect(()=>setDraft(grant?.proxyUserId??null),[grant?.proxyUserId,taskId,subtaskId])
   if(!canManage&&!grant)return null
-  return <div className="border-border/80 bg-muted/25 space-y-2 rounded-lg border p-3">
-    <div className="flex items-center gap-2 text-sm font-semibold">
-      <UserRoundCheck className="size-4"/>{t('tasks.proxy.title')}
-    </div>
+  return <details className="border-border/80 bg-muted/25 rounded-lg border p-3">
+    <summary className="cursor-pointer text-sm font-medium">
+      <span className="inline-flex items-center gap-2"><UserRoundCheck className="size-4" aria-hidden="true" />
+        {t('tasks.proxy.title')}{grant?.proxyName ? ` · ${grant.proxyName}` : ''}</span>
+    </summary>
+    <div className="mt-3 space-y-2">
     {canManage ? <>
       <TaskAssigneePicker isProxy value={draft} onChange={setDraft}
         disabled={mutation.isPending} excludedUserIds={[principalUserId,ownerUserId].filter((v):v is number=>v!=null)}/>
@@ -33,6 +35,8 @@ export function TaskProxyControl({taskId,subtaskId=null,principalUserId,actorUse
           })}>{t('common.save')}</Button>
       </div>
     </> : <p className="text-sm">{grant?.proxyName}</p>}
-  </div>
+    </div>
+  </details>
 }
+
 

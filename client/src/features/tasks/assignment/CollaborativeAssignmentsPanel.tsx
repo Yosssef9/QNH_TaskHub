@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/cn'
 import { toApiClientError } from '@/lib/api-error'
 import { AttachmentPreviewDialog } from '@/components/shared/AttachmentPreviewDialog'
@@ -18,14 +17,20 @@ import type { EligibleTaskUser } from './general-assignment.api'
 import type { TaskPriority } from '../types/task.types'
 import { TaskPriorityIndicator } from '../components/TaskSelectIndicators'
 import { WorkNoteEntryActions } from '../components/WorkNoteEntryActions'
+import { WorkHistoryList } from '../components/WorkHistoryList'
+import { WorkUpdateComposer } from '../components/WorkUpdateComposer'
+import { TaskDetailsNavigation } from '../components/TaskDetailsNavigation'
+import { TaskDetailsOverview } from '../components/TaskDetailsOverview'
+import { unlinkedWorkFiles } from './work-update-files'
+import { buildWorkHistory, emptyHistoricalWork, rowHistoryAssignments, scopeHistoryAssignments, type HistoricalWork } from './work-history'
 import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker'
 import { TaskAssigneePicker } from './TaskAssigneePicker'
 import { collaborativeApi, type CollaborativeFile, type CollaborativeMember, type CollaborativeView } from './collaboration.api'
 import { useCollaborativeAssignments } from './use-collaboration'
-import { collaborativeScopeProgress, myCollaborativeAssignment, visibleCollaborativeSubmissions } from './collaborative-workspace.policy'
+import { collaborativeScopeProgress, myCollaborativeAssignments, visibleCollaborativeSubmissions } from './collaborative-workspace.policy'
 
 type Child = { id: number; title: string; description: string | null; priority: TaskPriority; dueDate: string | null; isCompleted: boolean }
-type Tab = 'overview' | 'subtasks' | 'team' | 'activity' | 'discussion'
+type Tab = 'overview' | 'team' | 'discussion'
 interface Props {
   taskId: number
   actorId: number | null
@@ -33,8 +38,8 @@ interface Props {
   meetingId: number | null
   children: Child[]
   enabled: boolean
-  description: string | null
   overviewContent?: ReactNode
+  hasOverviewContent?: boolean
   taskInformationContent?: ReactNode
   expectedFinishContent?: (subtaskId: number) => ReactNode
   activityContent?: ReactNode
@@ -46,6 +51,7 @@ interface Props {
   onDeleteSubtask: (childId: number) => void
   onReorderSubtasks: (ids: number[]) => void
   reorderPending: boolean
+  historyForScope?: (subtaskId: number | null) => HistoricalWork
   subtaskContent?: (subtaskId: number) => ReactNode
   focusSubtaskId?: number | null
 }
@@ -100,55 +106,17 @@ function CollaborativeProxyPicker({row,actorId,ownerId,actions}: {
   </div>
 }
 
-function Submission({ row, view, actorId, owner, ownerId, actions }: {
-  row: CollaborativeMember
-  view: CollaborativeView
-  actorId: number | null
-  owner: boolean
-  ownerId:number|null
-  actions: ReturnType<typeof useCollaborativeAssignments>
+function CollaborativeEvidence({files,view,actorId,actions}: {
+  files:CollaborativeFile[];view:CollaborativeView;actorId:number|null;actions:ReturnType<typeof useCollaborativeAssignments>
 }) {
-  const { t, i18n } = useTranslation()
-  const [note, setNote] = useState('')
-  const [previewFile, setPreviewFile] = useState<CollaborativeFile | null>(null)
-  const [deleteFile, setDeleteFile] = useState<CollaborativeFile | null>(null)
-  const mine = actorId === row.userId || actorId === row.proxyUserId
-  const updates = view.notes.filter(item => item.assignmentId === row.id)
-  const files = view.files.filter(file => file.assignmentId === row.id)
-  const canReopen = row.isActive && (mine || owner) && row.state === 'DONE'
-  const dateTime = (value: string) => new Date(value).toLocaleString(i18n.language)
-  return <div className="space-y-3 rounded-xl border p-4">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="font-semibold">{row.userName}</p>
-        <p className="text-muted-foreground text-xs">{t('tasks.assignment.userCodeLabel', { code: row.userCode })}</p>
-        {row.email ? <p className="text-muted-foreground break-all text-xs" dir="ltr">{row.email}</p> : null}
-        {actorId===row.proxyUserId && actorId!==row.userId ? <p className="text-primary mt-1 text-xs font-semibold">{t('tasks.proxy.badge')} · {row.userName}</p> : null}
-      </div>
-      <Status row={row} />
-    </div>
-    <CollaborativeProxyPicker row={row} actorId={actorId} ownerId={ownerId} actions={actions}/>
-    {updates.length ? <div className="space-y-2">
-      <p className="text-muted-foreground text-xs font-semibold">{t('tasks.workspace.workUpdates')}</p>
-      {updates.map(item => <div key={item.id} className="bg-muted/35 rounded-lg p-3">
-        <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 whitespace-pre-wrap break-words text-sm">{item.note}</p>
-          {row.isActive && mine && actorId === item.authorUserId ?
-            <WorkNoteEntryActions content={item.note} editVersion={item.editVersion}
-              disabled={actions.editNote.isPending || actions.deleteNote.isPending}
-              onEdit={(text,editVersion,done) => actions.editNote.mutate({assignmentId:row.id,noteId:item.id,editVersion,note:text},{
-                onSuccess:done,onError:()=>toast.error(t('tasks.workNoteActions.failed'))})}
-              onDelete={(editVersion,done) => actions.deleteNote.mutate({assignmentId:row.id,noteId:item.id,editVersion},{
-                onSuccess:done,onError:()=>toast.error(t('tasks.workNoteActions.failed'))})} /> : null}
-        </div>
-        <p className="text-muted-foreground mt-2 text-xs">{item.authorName ?? `#${item.authorUserId}`} · {dateTime(item.createdAtUtc)}
-          {item.editedAtUtc ? ` · ${t('tasks.workNoteActions.edited')}` : ''}</p>
-      </div>)}
-    </div> : <p className="text-muted-foreground text-sm">{t('tasks.workspace.noUpdates')}</p>}
-    {files.length ? <div className="space-y-1 border-t pt-3">
-      <p className="text-muted-foreground text-xs font-semibold">{t('tasks.workspace.evidence')}</p>
-      {files.map(file => <div key={file.id} className="hover:bg-muted/30 flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5">
-        <FileUp aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+  const {t}=useTranslation()
+  const [previewFile,setPreviewFile]=useState<CollaborativeFile|null>(null)
+  const [deleteFile,setDeleteFile]=useState<CollaborativeFile|null>(null)
+  const mayMutateAssignment=(id:number)=>view.members.some(member=>actorId!==null && member.id===id && member.isActive && (actorId===member.userId || actorId===member.proxyUserId))
+  if(!files.length) return null
+  return <div className="mt-2 space-y-1">
+      {files.map(file => <div key={file.id} className="hover:bg-muted/30 flex min-w-0 items-center gap-2 rounded-lg border bg-background/55 px-3 py-2">
+        <span className="bg-primary/8 text-primary grid size-8 shrink-0 place-items-center rounded-lg"><FileUp aria-hidden="true" className="size-4" /></span>
         <span className="min-w-0 flex-1"><span className="block truncate text-sm" title={file.originalFileName}>{file.originalFileName}</span>
           <span className="text-muted-foreground block truncate text-xs">{file.uploadedByName ?? `#${file.uploadedByUserId}`}</span></span>
         {attachmentPreviewKind(file) !== 'unsupported' ? <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0"
@@ -160,7 +128,7 @@ function Submission({ row, view, actorId, owner, ownerId, actions }: {
           onClick={() => void collaborativeApi.download(file.id, file.originalFileName).catch(() => toast.error(t('tasks.collaboration.fileError')))}>
           <Download aria-hidden="true" className="size-4" />
         </Button>
-        {row.isActive && actorId === file.uploadedByUserId && mine ? <Button type="button" variant="ghost" size="icon"
+        {mayMutateAssignment(file.assignmentId) && actorId === file.uploadedByUserId ? <Button type="button" variant="ghost" size="icon"
           className="text-destructive hover:text-destructive size-8 shrink-0"
           aria-label={t('attachments.deleteFile', { name: file.originalFileName })}
           onClick={() => setDeleteFile(file)}>
@@ -177,37 +145,154 @@ function Submission({ row, view, actorId, owner, ownerId, actions }: {
           onSuccess: () => { setDeleteFile(null); toast.success(t('attachments.deleted')) },
           onError: () => toast.error(t('attachments.deleteFailed')),
         }) }} />
-    </div> : null}
-    {mine && row.isActive ? <div className="space-y-3 border-t pt-3">
-      <label htmlFor={`work-notes-${row.id}`} className="text-sm font-medium">{t('tasks.collaboration.myNotes')}</label>
-      <Textarea id={`work-notes-${row.id}`} value={note} maxLength={4000} rows={3}
-        placeholder={t('tasks.collaboration.notesPlaceholder')} onChange={event => setNote(event.target.value)} />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" type="button" disabled={!note.trim() || actions.note.isPending}
-          onClick={() => actions.note.mutate({ assignmentId: row.id, note: note.trim() }, {
-            onSuccess: () => { setNote(''); toast.success(t('tasks.assignment.notesSaved')) },
-            onError: () => toast.error(t('tasks.collaboration.saveFailed')),
-          })}>{t('common.save')}</Button>
-        <label className="hover:bg-muted focus-within:ring-ring inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs focus-within:ring-2">
-          <FileUp className="size-4" />{t('tasks.collaboration.upload')}
-          <input className="sr-only" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
-            onChange={event => {
-              const file = event.target.files?.[0]
-              if (file) actions.upload.mutate({ assignmentId: row.id, file }, { onError: () => toast.error(t('tasks.collaboration.fileError')) })
-              event.target.value = ''
-            }} />
-        </label>
+  </div>
+}
+
+type CollaborationActions = ReturnType<typeof useCollaborativeAssignments>
+interface HistoryProps {
+  history: HistoricalWork
+  view: CollaborativeView
+  assignmentIds: ReadonlySet<number>
+  main: boolean
+  actorId: number | null
+  actions: CollaborationActions
+}
+
+function CollaborativeHistory({ history, view, assignmentIds, main, actorId, actions }: HistoryProps) {
+  const { t } = useTranslation()
+  const entries = buildWorkHistory(history, view, assignmentIds)
+  const files = view.files.filter(file => assignmentIds.has(file.assignmentId))
+  const mayMutate = (id: number | null) => view.members.some(member => actorId !== null &&
+    member.id === id && member.isActive && (actorId === member.userId || actorId === member.proxyUserId))
+  return <WorkHistoryList entries={entries} legacy={history.legacy} main={main}
+    renderAttachments={entry => entry.assignmentId === null ? history.renderAttachments?.(entry.id) :
+      <CollaborativeEvidence files={files.filter(file => file.assignmentId === entry.assignmentId && file.workEntryId === entry.id)}
+        view={view} actorId={actorId} actions={actions} />}
+    actions={item => item.assignmentId !== null && mayMutate(item.assignmentId) && actorId === item.authorUserId ?
+      <WorkNoteEntryActions content={item.content} editVersion={item.editVersion}
+        disabled={actions.editNote.isPending || actions.deleteNote.isPending}
+        onEdit={(text, editVersion, done) => actions.editNote.mutate({ assignmentId: item.assignmentId!, noteId: item.id, editVersion, note: text }, {
+          onSuccess: done, onError: () => toast.error(t('tasks.workNoteActions.failed')) })}
+        onDelete={(editVersion, done) => actions.deleteNote.mutate({ assignmentId: item.assignmentId!, noteId: item.id, editVersion }, {
+          onSuccess: done, onError: () => toast.error(t('tasks.workNoteActions.failed')) })} /> : null} />
+}
+
+function AssignmentControls({ row, actorId, owner, ownerId, actions, showIdentity = true }: {
+  row: CollaborativeMember
+  actorId: number | null
+  owner: boolean
+  ownerId: number | null
+  actions: CollaborationActions
+  showIdentity?: boolean
+}) {
+  const { t, i18n } = useTranslation()
+  const mine = actorId !== null && (actorId === row.userId || actorId === row.proxyUserId)
+  const canReopen = row.isActive && (mine || owner) && row.state === 'DONE'
+  return <div className="min-w-0 space-y-3">
+    {showIdentity && <div className="bg-muted/25 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2">
+      <div className="min-w-0">
+        <p className="[overflow-wrap:anywhere] text-sm font-semibold"><bdi>{row.userName}</bdi> <span className="text-muted-foreground text-xs font-normal">({row.userCode})</span></p>
+        {actorId === row.proxyUserId && actorId !== row.userId && <p className="text-primary text-xs font-semibold">{t('tasks.proxy.badge')} · {row.userName}</p>}
       </div>
-    </div> : null}
-    {row.isActive && row.state !== 'DONE' && mine ? <Button type="button" disabled={actions.complete.isPending}
-      onClick={() => actions.complete.mutate({ assignmentId: row.id, completed: true }, {
+      <Status row={row} />
+    </div>}
+    {mine && row.isActive && <WorkUpdateComposer key={row.id} main={row.subtaskId === null}
+      pending={actions.note.isPending} maxLength={4000} auditHint="tasks.workNoteActions.auditHint"
+      onAdd={(note, done, files) => actions.note.mutate({ assignmentId: row.id, note, files }, {
+        onSuccess: () => { done(); toast.success(t('tasks.assignment.notesSaved')) },
         onError: () => toast.error(t('tasks.collaboration.saveFailed')),
-      })}><CheckCircle2 className="size-4" />{t('tasks.collaboration.completeMine')}</Button> : null}
-    {canReopen ? <Button type="button" variant="outline" disabled={actions.complete.isPending}
-      onClick={() => actions.complete.mutate({ assignmentId: row.id, completed: false }, {
-        onError: () => toast.error(t('tasks.collaboration.saveFailed')),
-      })}><RotateCcw className="size-4" />{t('tasks.collaboration.reopen')}</Button> : null}
-    {row.completedAtUtc ? <p className="text-muted-foreground text-xs">{t('tasks.workspace.completedAt')}: {dateTime(row.completedAtUtc)}</p> : null}
+      })} />}
+    <div className="flex flex-wrap items-center gap-2">
+      {row.isActive && row.state !== 'DONE' && mine && <Button type="button" disabled={actions.complete.isPending}
+        onClick={() => actions.complete.mutate({ assignmentId: row.id, completed: true }, {
+          onError: () => toast.error(t('tasks.collaboration.saveFailed')),
+        })}><CheckCircle2 className="size-4" />{t('tasks.collaboration.completeMine')}</Button>}
+      {canReopen && <Button type="button" variant="outline" disabled={actions.complete.isPending}
+        onClick={() => actions.complete.mutate({ assignmentId: row.id, completed: false }, {
+          onError: () => toast.error(t('tasks.collaboration.saveFailed')),
+        })}><RotateCcw className="size-4" />{t('tasks.collaboration.reopen')}</Button>}
+      {row.completedAtUtc && <p className="text-muted-foreground text-xs">{t('tasks.workspace.completedAt')}: {new Date(row.completedAtUtc).toLocaleString(i18n.language)}</p>}
+    </div>
+    {((actorId === row.userId && actorId !== ownerId && row.isActive) || row.proxyUserId) && <details className="rounded-lg border p-2">
+      <summary className="cursor-pointer text-xs font-medium">{t('tasks.proxy.title')}{row.proxyName ? ` · ${row.proxyName}` : ''}</summary>
+      <div className="mt-2"><CollaborativeProxyPicker row={row} actorId={actorId} ownerId={ownerId} actions={actions} /></div>
+    </details>}
+  </div>
+}
+
+/** General files stay distinct from files rendered under an individual work entry. */
+function GeneralFiles({ view, assignmentIds, writableRows, actorId, actions, originalContent, asCard = false }: {
+  view: CollaborativeView
+  assignmentIds: ReadonlySet<number>
+  writableRows: readonly CollaborativeMember[]
+  actorId: number | null
+  actions: CollaborationActions
+  originalContent?: ReactNode
+  asCard?: boolean
+}) {
+  const { t } = useTranslation()
+  const generalFiles = unlinkedWorkFiles(view.files.filter(file => assignmentIds.has(file.assignmentId)),
+    new Set(view.notes.filter(note => assignmentIds.has(note.assignmentId)).map(note => note.id)), file => file.workEntryId)
+  if (!generalFiles.length && !writableRows.length && !originalContent) return null
+  const content = <div className="space-y-3">
+    {writableRows.length > 0 && <div className="flex flex-wrap items-center gap-2">
+      {writableRows.map(row => <label key={row.id} className="hover:bg-muted focus-within:ring-ring inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs focus-within:ring-2">
+        <FileUp className="size-4" />{t('attachments.addGeneralFile')}{writableRows.length > 1 ? ` · ${row.userName}` : ''}
+        <input className="sr-only" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
+          aria-label={`${t('attachments.addGeneralFile')}${writableRows.length > 1 ? ` · ${row.userName}` : ''}`}
+          disabled={actions.upload.isPending} onChange={event => {
+            const file = event.target.files?.[0]
+            if (file) actions.upload.mutate({ assignmentId: row.id, file }, { onError: () => toast.error(t('tasks.collaboration.fileError')) })
+            event.target.value = ''
+          }} />
+      </label>)}
+    </div>}
+    <CollaborativeEvidence files={generalFiles} view={view} actorId={actorId} actions={actions} />
+    {originalContent}
+  </div>
+  return asCard ? <Card>
+    <CardHeader className="pb-3"><CardTitle>{t('tasks.workspace.generalAttachments')}</CardTitle>
+      <p className="text-muted-foreground text-xs">{t('tasks.workspace.generalAttachmentsHint')}</p></CardHeader>
+    <CardContent>{content}</CardContent>
+  </Card> : <div className="space-y-2 border-t pt-3"><p className="text-sm font-semibold">{t('tasks.workspace.generalAttachments')}</p>{content}</div>
+}
+
+function ScopeWork({ history, view, scope, actorId, owner, ownerId, actions }: {
+  history: HistoricalWork
+  view: CollaborativeView
+  scope: number | null
+  actorId: number | null
+  owner: boolean
+  ownerId: number | null
+  actions: CollaborationActions
+}) {
+  const { t } = useTranslation()
+  const rows = myCollaborativeAssignments(view.members, actorId, scope)
+  return <div className="space-y-3">
+    <CollaborativeHistory history={history} view={view} assignmentIds={scopeHistoryAssignments(view, scope)}
+      main={scope === null} actorId={actorId} actions={actions} />
+    {rows.map(row => <AssignmentControls key={row.id} row={row} actorId={actorId} owner={owner} ownerId={ownerId} actions={actions} />)}
+    {!rows.length && owner && <p className="text-muted-foreground text-xs">{t('tasks.workspace.creatorHelp')}</p>}
+    {!rows.length && !owner && scope !== null && <p className="text-muted-foreground text-xs">{t('tasks.workspace.noAssignment')}</p>}
+  </div>
+}
+
+/** Owner review retains exact-assignment history, including removed rows, rather than scope-wide results. */
+function Submission({ row, view, actorId, owner, ownerId, actions }: {
+  row: CollaborativeMember
+  view: CollaborativeView
+  actorId: number | null
+  owner: boolean
+  ownerId: number | null
+  actions: CollaborationActions
+}) {
+  const ids = rowHistoryAssignments(row)
+  return <div className="space-y-3">
+    <CollaborativeHistory history={emptyHistoricalWork} view={view} assignmentIds={ids}
+      main={row.subtaskId === null} actorId={actorId} actions={actions} />
+    <AssignmentControls row={row} actorId={actorId} owner={owner} ownerId={ownerId} actions={actions} showIdentity={false} />
+    <GeneralFiles view={view} assignmentIds={ids}
+      writableRows={myCollaborativeAssignments([row], actorId, row.subtaskId)} actorId={actorId} actions={actions} />
   </div>
 }
 
@@ -273,40 +358,49 @@ function ManageTeamDialog({ scope, onClose, view, meetingId, actions }: {
 }
 
 export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetingId,
-  children, enabled, description, overviewContent, taskInformationContent, expectedFinishContent,
+  children, enabled, overviewContent, hasOverviewContent = false, taskInformationContent, expectedFinishContent,
   activityContent, discussionContent, discussionUnread=0, canManageSubtasks,
   onAddSubtask, onEditSubtask, onDeleteSubtask, onReorderSubtasks, reorderPending,
-  subtaskContent, focusSubtaskId = null }: Props) {
+  historyForScope, subtaskContent, focusSubtaskId = null }: Props) {
   const { t, i18n } = useTranslation()
   const reduceMotion = useReducedMotion()
   const actions = useCollaborativeAssignments(taskId, enabled || actorId === ownerId)
   const view = actions.query.data
   const owner = Boolean(view?.canManage && actorId === ownerId)
   const discussionRequested=typeof window!=='undefined' && new URLSearchParams(window.location.search).get('discussion')==='1'
-  const [tab, setTab] = useState<Tab>(discussionRequested?'discussion':focusSubtaskId === null ? 'overview' : 'subtasks')
+  const [tab, setTab] = useState<Tab>(discussionRequested ? 'discussion' : 'overview')
   const [expandedChildIds, setExpandedChildIds] = useState<number[]>(focusSubtaskId===null?[]:[focusSubtaskId])
   const [manageScope, setManageScope] = useState<number | null | undefined>(undefined)
   const [teamScope, setTeamScope] = useState<number | null>(null)
   const [expandedMemberId, setExpandedMemberId] = useState<number | null>(null)
   const [showRemoved, setShowRemoved] = useState(false)
   const main = useMemo(() => view?.members.filter(member => member.subtaskId === null && member.isActive) ?? [], [view])
-  const myMain = myCollaborativeAssignment(view?.members ?? [], actorId, null)
   const mainProgress = view ? collaborativeScopeProgress(view, null) : null
   const accessibleChildren = children
+  const showSubtasks = accessibleChildren.length > 0 || (owner && canManageSubtasks)
+  const history = (scope:number|null) => historyForScope?.(scope) ?? emptyHistoricalWork
   const availableTabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: t('tasks.workspace.overview') },
-    { id: 'subtasks', label: t('tasks.details.subtasks') },
     ...(owner ? [{ id: 'team' as const, label: t('tasks.workspace.teamProgress') }] : []),
     { id: 'discussion', label: `${t('discussions.title')}${discussionUnread>0?` (${discussionUnread})`:''}` },
-    { id: 'activity', label: t('tasks.details.activity') },
   ]
   const focusedSubtaskAvailable = focusSubtaskId !== null && accessibleChildren.some(child => child.id === focusSubtaskId)
   useEffect(() => {
     if (focusedSubtaskAvailable) {
-      setTab(discussionRequested?'discussion':'subtasks')
+      setTab(discussionRequested ? 'discussion' : 'overview')
       setExpandedChildIds(current=>current.includes(focusSubtaskId!)?current:[...current,focusSubtaskId!])
     }
   }, [focusSubtaskId, focusedSubtaskAvailable, discussionRequested])
+  useEffect(() => {
+    if (!view?.enabled || !focusedSubtaskAvailable || discussionRequested) return
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(`subtask-${focusSubtaskId}`)?.scrollIntoView({ block: 'center', behavior: 'auto' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [view?.enabled, focusedSubtaskAvailable, focusSubtaskId, discussionRequested])
+  useEffect(() => {
+    if (tab === 'team' && !owner) setTab('overview')
+  }, [tab, owner])
   if (actions.query.isLoading) return <div className="text-muted-foreground p-5 text-sm">{t('common.loading')}</div>
   if (actions.query.isError) return <div className="text-destructive p-5 text-sm">{t('tasks.collaboration.loadFailed')}</div>
   if (!view || (!view.enabled && !owner)) return null
@@ -328,58 +422,23 @@ export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetin
   </Card>
   const teamProgress = collaborativeScopeProgress(view, teamScope)
   return <section className="space-y-5" aria-label={t('tasks.collaboration.title')}>
-    <div className="border-border/80 bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3 py-3 shadow-sm sm:px-4">
-      <div role="tablist" aria-label={t('tasks.workspace.navigation')} className="flex max-w-full gap-1 overflow-x-auto">
-        {availableTabs.map(item => <button type="button" role="tab" key={item.id}
-          aria-selected={tab === item.id} onClick={() => setTab(item.id)}
-          className={cn('shrink-0 rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
-            tab === item.id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
-          {item.label}
-        </button>)}
-      </div>
-      {owner && <Button variant="outline" size="sm" onClick={() => setManageScope(null)}>
+    <TaskDetailsNavigation tabs={availableTabs} active={tab} onChange={setTab}
+      actions={owner && <Button variant="outline" size="sm" onClick={() => setManageScope(null)}>
         <UsersRound className="size-4" />{t('tasks.workspace.manageAssignees')}
-      </Button>}
-    </div>
+      </Button>} />
 
-    {tab === 'overview' && <div role="tabpanel" className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(17rem,.8fr)]">
-      <div className="min-w-0 space-y-5">
-        <Card><CardHeader className="pb-2"><CardTitle>{t('tasks.workspace.description')}</CardTitle></CardHeader>
-          <CardContent><p className="whitespace-pre-wrap text-sm leading-6">{description || t('tasks.details.noDescription')}</p></CardContent>
-        </Card>
-        {myMain && view.enabled ? <Card>
-          <CardHeader className="pb-2"><CardTitle>{t('tasks.workspace.myWork')}</CardTitle></CardHeader>
-          <CardContent><Submission row={myMain} view={view} actorId={actorId} owner={owner} ownerId={ownerId} actions={actions} /></CardContent>
-        </Card> : <Card><CardContent className="py-5 text-sm text-muted-foreground">
-          {owner ? t('tasks.workspace.creatorHelp') : t('tasks.workspace.subtaskOnlyHelp')}
-          {!owner && <div className="mt-3"><Button size="sm" variant="outline" onClick={() => setTab('subtasks')}>{t('tasks.workspace.openSubtasks')}</Button></div>}
-        </CardContent></Card>}
-        {overviewContent}
-      </div>
-      <aside className="min-w-0 space-y-5">
-        {taskInformationContent}
-        <Card><CardHeader className="pb-3"><CardTitle>{t('tasks.workspace.teamSummary')}</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <Progress total={mainProgress?.total ?? main.length} completed={mainProgress?.completed ?? 0} label={t('tasks.workspace.mainAssignments')} />
-            <div className="text-muted-foreground flex items-center gap-2 text-sm"><UsersRound className="size-4" />
-              {t('tasks.workspace.selectedCount', { count: mainProgress?.total ?? main.length })}</div>
-            {owner ? <Button variant="outline" size="sm" onClick={() => { setTeamScope(null); setTab('team') }}>{t('tasks.workspace.reviewContributions')}</Button> : null}
-            {!view.enabled && owner ? <p className="text-muted-foreground text-xs">{t('tasks.collaboration.enableHint')}</p> : null}
-          </CardContent>
-        </Card>
-        <Card><CardHeader className="pb-3"><CardTitle>{t('tasks.details.subtasks')}</CardTitle></CardHeader>
+    <div hidden={tab !== 'overview'}>
+    <TaskDetailsOverview work={<>
+        <Card>
+          <CardHeader className="pb-3"><CardTitle>{t('tasks.assignment.completionSummary')}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <Progress total={accessibleChildren.length} completed={accessibleChildren.filter(child => child.isCompleted).length}
-              label={t('tasks.workspace.visibleSubtasks')} />
-            <Button variant="outline" size="sm" onClick={() => setTab('subtasks')}>{t('tasks.workspace.openSubtasks')}</Button>
+            <ScopeWork history={history(null)} view={view} scope={null} actorId={actorId} owner={owner} ownerId={ownerId} actions={actions} />
+            {!owner && !myCollaborativeAssignments(view.members, actorId, null).length && showSubtasks &&
+              <p className="text-muted-foreground text-xs">{t('tasks.workspace.subtaskOnlyHelp')}</p>}
           </CardContent>
         </Card>
-      </aside>
-    </div>}
-
-    {tab === 'subtasks' && <div role="tabpanel" className="space-y-4">
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 pb-3">
+        {showSubtasks && <Card>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 pb-3">
           <div><CardTitle>{t('tasks.details.subtasks')}</CardTitle>
             <p className="text-muted-foreground mt-1 text-xs">{t('tasks.details.subtaskCount', { count: accessibleChildren.length })}</p></div>
           <div className="flex flex-wrap items-center gap-2">
@@ -397,8 +456,6 @@ export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetin
           {accessibleChildren.map((child, index) => {
             const progress=collaborativeScopeProgress(view,child.id)
             const expanded=expandedChildIds.includes(child.id)
-            const members=view.members.filter(member=>member.subtaskId===child.id && member.isActive)
-            const myChild=myCollaborativeAssignment(view.members,actorId,child.id)
             const dueDate=child.dueDate ? new Date(`${child.dueDate}T12:00:00`).toLocaleDateString(i18n.language) : t('tasks.details.notSet')
             return <div key={child.id} id={`subtask-${child.id}`} className="overflow-hidden rounded-xl border">
               <div className={cn('flex items-center gap-1',expanded && 'bg-muted/30')}>
@@ -406,7 +463,7 @@ export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetin
                   aria-expanded={expanded} aria-label={t(expanded?'tasks.details.hideSubtask':'tasks.details.showSubtask')}
                   className="hover:bg-muted/50 flex min-w-0 flex-1 items-center gap-3 p-3 text-start">
                   <CheckCircle2 className={cn('size-5 shrink-0', child.isCompleted ? 'text-success' : 'text-muted-foreground/50')} />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{child.title}</span>
+                  <span className="min-w-0 flex-1"><span className="block whitespace-normal [overflow-wrap:anywhere] text-sm font-semibold">{child.title}</span>
                     <span className="mt-1 block"><TaskPriorityIndicator priority={child.priority} /></span>
                     <span className="text-muted-foreground mt-1 block text-xs">{progress.completed}/{progress.total} · {dueDate}</span></span>
                   <ChevronDown className={cn('text-muted-foreground size-4 shrink-0 transition-transform', expanded && 'rotate-180')} />
@@ -429,20 +486,12 @@ export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetin
                 initial={reduceMotion ? false : {height:0,opacity:0}} animate={{height:'auto',opacity:1}}
                 exit={reduceMotion ? {} : {height:0,opacity:0}}
                 transition={{duration:reduceMotion ? 0 : 0.22,ease:[0.22,1,0.36,1]}}>
-                <div className="space-y-4 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0"><p className="font-semibold">{child.title}</p>
-                    <p className="text-muted-foreground mt-1 text-xs">{t('tasks.workspace.subtaskDetails')}</p></div>
-                  {owner && canManageSubtasks && <Button size="sm" variant="outline" onClick={()=>onEditSubtask(child.id)}>
-                    <Pencil className="size-4" />{t('tasks.details.editSubtask')}</Button>}
-                </div>
-                <div className="space-y-2 text-sm">
-                  <TaskPriorityIndicator priority={child.priority} pill />
-                  <p className="text-muted-foreground text-xs">{t('expectedFinish.ownerDueDate')}: <span className="text-foreground font-medium">{dueDate}</span></p>
-                  {expectedFinishContent?.(child.id)}
-                </div>
-                {child.description && <p className="whitespace-pre-wrap break-words text-sm">{child.description}</p>}
-                <Progress total={progress.total ?? members.length} completed={progress.completed ?? 0} label={t('tasks.workspace.mainAssignments')} />
+                <div className="space-y-3 p-3 sm:p-4">
+                {owner && canManageSubtasks && <div className="flex justify-end"><Button size="sm" variant="outline" onClick={()=>onEditSubtask(child.id)}>
+                    <Pencil className="size-4" />{t('tasks.details.editSubtask')}</Button></div>}
+                {expectedFinishContent?.(child.id)}
+                {child.description && <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{child.description}</p>}
+                <Progress total={progress.total} completed={progress.completed} label={t('tasks.workspace.mainAssignments')} />
                 {owner && <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={()=>setManageScope(child.id)}>
                     <UsersRound className="size-4" />{t('tasks.workspace.manageAssignees')}</Button>
@@ -451,19 +500,36 @@ export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetin
                   {canManageSubtasks && <Button size="sm" variant="ghost" className="text-destructive" onClick={()=>onDeleteSubtask(child.id)}>
                     {t('tasks.details.deleteSubtask')}</Button>}
                 </div>}
-                {myChild && view.enabled ? <Submission row={myChild} view={view} actorId={actorId} owner={owner} ownerId={ownerId} actions={actions} /> :
-                  <p className="text-muted-foreground text-sm">{owner ? t('tasks.workspace.creatorHelp') : t('tasks.workspace.noAssignment')}</p>}
-                {subtaskContent?.(child.id)}
+                <div className="space-y-2">
+                  <h4 className="text-sm font-semibold">{t('tasks.assignment.workNotes')}</h4>
+                  <ScopeWork history={history(child.id)} view={view} scope={child.id} actorId={actorId} owner={owner} ownerId={ownerId} actions={actions} />
+                </div>
+                <GeneralFiles view={view} assignmentIds={scopeHistoryAssignments(view, child.id)}
+                  writableRows={myCollaborativeAssignments(view.members, actorId, child.id)} actorId={actorId} actions={actions}
+                  originalContent={subtaskContent?.(child.id)} />
                 </div>
               </motion.div>}
               </AnimatePresence>
             </div>
           })}
         </CardContent>
-      </Card>
-    </div>}
+      </Card>}
+        <GeneralFiles asCard view={view} assignmentIds={scopeHistoryAssignments(view, null)}
+          writableRows={myCollaborativeAssignments(view.members, actorId, null)} actorId={actorId} actions={actions}
+          originalContent={hasOverviewContent ? overviewContent : null} />
+      </>} sidebar={<>
+        {taskInformationContent}
+        <Card><CardHeader className="pb-3"><CardTitle>{t('tasks.workspace.teamSummary')}</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <Progress total={mainProgress?.total ?? main.length} completed={mainProgress?.completed ?? 0} label={t('tasks.workspace.mainAssignments')} />
+            {owner && <Button variant="outline" size="sm" onClick={() => { setTeamScope(null); setExpandedMemberId(null); setTab('team') }}>{t('tasks.workspace.reviewContributions')}</Button>}
+          </CardContent>
+        </Card>
+        {activityContent}
+      </>} />
+    </div>
 
-    {tab === 'team' && owner && <Card role="tabpanel">
+    {tab === 'team' && owner && <Card>
       <CardHeader className="pb-3"><CardTitle>{t('tasks.workspace.teamProgress')}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-2">
@@ -494,8 +560,7 @@ export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetin
       </CardContent>
     </Card>}
 
-    {tab === 'discussion' && <div role="tabpanel">{discussionContent}</div>}
-    {tab === 'activity' && <div role="tabpanel">{activityContent}</div>}
+    {tab === 'discussion' && <div>{discussionContent}</div>}
     <div className="text-muted-foreground flex items-start gap-2 px-2 text-xs">
       <LockKeyhole className="mt-0.5 size-4 shrink-0" />{t('tasks.collaboration.privateDescription')}
     </div>
@@ -503,5 +568,8 @@ export function CollaborativeAssignmentsPanel({ taskId, actorId, ownerId, meetin
       view={view} meetingId={meetingId} actions={actions} />}
   </section>
 }
+
+
+
 
 

@@ -1,6 +1,8 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig, loadEnv } from 'vite'
+import { loadEnv } from 'vite'
+import { defineConfig } from 'vitest/config'
+import { fileURLToPath } from 'node:url'
 
 function normalizeBasePath(value: string | undefined): string {
   const trimmed = value?.trim() || '/'
@@ -24,8 +26,14 @@ export default defineConfig(({ mode }) => {
 
     resolve: {
       alias: {
-        '@': new URL('./src', import.meta.url).pathname,
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
+    },
+
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.ts'],
+      include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
     },
 
     server: {
@@ -38,3 +46,4 @@ export default defineConfig(({ mode }) => {
     },
   }
 })
+

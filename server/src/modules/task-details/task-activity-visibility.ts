@@ -35,12 +35,13 @@ export function canViewCollaborativeActivity(
   event: TaskActivityVisibilityRecord,
   actorId: number,
   visibleChildIds: ReadonlySet<number>,
-  proxyPrincipalIds: ReadonlySet<number> = new Set<number>(),
+  proxyChildPrincipals: ReadonlyMap<number, ReadonlySet<number>> = new Map(),
   proxyMainPrincipalIds: ReadonlySet<number> = new Set<number>(),
   hasMainAssignment = false,
+  directChildIds: ReadonlySet<number> = visibleChildIds,
 ): boolean {
   if (event.activityType === 'EXPECTED_FINISH_CHANGED')
-    return canViewExpectedFinishActivity(event, actorId, visibleChildIds, hasMainAssignment);
+    return canViewExpectedFinishActivity(event, actorId, directChildIds, hasMainAssignment);
   if (event.activityType === 'CREATED' || event.activityType === 'STATUS_CHANGED' ||
       event.activityType === 'COLLAB_PARENT_STATUS_CHANGED' || event.activityType === 'COLLAB_ENABLED') return true;
   const childMetadataEvent = ['SUBTASK_CREATED','SUBTASK_UPDATED','SUBTASK_DELETED',
@@ -57,10 +58,33 @@ export function canViewCollaborativeActivity(
       event.activityType === 'COLLAB_TEAM_MODE_CHANGED')
     return data.subtaskId !== null && data.subtaskId !== undefined &&
       visibleChildIds.has(Number(data.subtaskId));
-  if (data.assigneeUserId !== actorId && !proxyPrincipalIds.has(Number(data.assigneeUserId))) return false;
-  // Historical subtask events stay hidden once the user loses that subtask's access.
-  if (data.subtaskId === null) return data.assigneeUserId === actorId ||
-    proxyMainPrincipalIds.has(Number(data.assigneeUserId));
-  return data.subtaskId !== undefined && visibleChildIds.has(Number(data.subtaskId));
+  if (typeof data.assigneeUserId!=='number') return false;
+  if (data.subtaskId === null) return (data.assigneeUserId === actorId && hasMainAssignment) ||
+    proxyMainPrincipalIds.has(data.assigneeUserId);
+  if (typeof data.subtaskId!=='number' || !visibleChildIds.has(data.subtaskId)) return false;
+  return (data.assigneeUserId === actorId && directChildIds.has(data.subtaskId)) ||
+    Boolean(proxyChildPrincipals.get(data.subtaskId)?.has(data.assigneeUserId));
 }
 
+
+
+/** Only the actor's own historical work events in a currently held direct scope.
+ * Explicit scope is mandatory for child events; missing/malformed IDs fail closed. */
+export function canViewHistoricalActivity(
+  event: TaskActivityVisibilityRecord & {actorUserId:number}, actorId:number,
+  scopes:ReadonlySet<number|null>, isAssignee:boolean,
+):boolean {
+  if (!isAssignee || event.actorUserId!==actorId || !event.eventDataJson) return false;
+  let data:Record<string,unknown>;
+  try {
+    const parsed:unknown=JSON.parse(event.eventDataJson);
+    if (!parsed || typeof parsed!=='object' || Array.isArray(parsed)) return false;
+    data=parsed as Record<string,unknown>;
+  } catch {return false;}
+  if (['COMPLETION_SUMMARY_UPDATED','COMPLETION_SUMMARY_EDITED','COMPLETION_SUMMARY_DELETED'].includes(event.activityType))
+    return scopes.has(null);
+  if (!['SUBTASK_WORK_NOTES_UPDATED','SUBTASK_WORK_NOTE_EDITED','SUBTASK_WORK_NOTE_DELETED',
+    'ATTACHMENT_ADDED','ATTACHMENT_REMOVED'].includes(event.activityType)) return false;
+  if (data.subtaskId===null) return event.activityType.startsWith('ATTACHMENT_') && scopes.has(null);
+  return typeof data.subtaskId==='number' && Number.isSafeInteger(data.subtaskId) && scopes.has(data.subtaskId);
+}
