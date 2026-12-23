@@ -3932,6 +3932,20 @@ export const enTranslation = {
     created: 'Task created.',
     updated: 'Task updated.',
     statusUpdated: 'Task status updated.',
+    statusErrors: {
+      ownerCannotComplete: "You cannot complete this task because it is assigned to another employee.",
+      meetingOwnerCannotComplete: "Only the assigned participant can complete this action item.",
+      subtaskAssigneeCannotCompleteMain: "Only the main task assignee can complete the parent task.",
+      assigneeCannotCancel: "Only the task creator can cancel this task.",
+      meetingAssigneeStatusForbidden: "This status is not available to the assigned participant.",
+      collaborationAutomatic: "Collaborative task status is calculated automatically.",
+      permissionDenied: "You do not have permission to change this task status.",
+      invalidTransition: "This status change is not allowed.",
+      workCycleClosed: "The work cycle is closed.",
+      notFound: "Task not found.",
+      archivedList: "The task list is archived.",
+      generic: "Unable to update the task status.",
+    },
     subtaskProgress: 'Subtask progress',
     deleted: 'Task deleted.',
     restored: 'Task restored.',
@@ -4498,6 +4512,7 @@ export const enTranslation = {
     backHome: 'Back to home',
   },
 } as const
+
 
 
 

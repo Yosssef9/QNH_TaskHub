@@ -1,6 +1,5 @@
 import { Search, UserRound, UsersRound } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -36,34 +35,7 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
-  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  function cancelTimers() {
-    if (openTimer.current !== null) clearTimeout(openTimer.current)
-    if (closeTimer.current !== null) clearTimeout(closeTimer.current)
-    openTimer.current = null
-    closeTimer.current = null
-  }
-  useEffect(() => () => {
-    if (openTimer.current !== null) clearTimeout(openTimer.current)
-    if (closeTimer.current !== null) clearTimeout(closeTimer.current)
-  }, [])
-  function startHover(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return
-    cancelTimers()
-    openTimer.current = setTimeout(() => setOpen(true), 100)
-  }
-  function stopHover(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return
-    cancelTimers()
-    closeTimer.current = setTimeout(() => setOpen(false), 280)
-  }
-  function keepOpen(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return
-    cancelTimers()
-  }
   function handleOpenChange(nextOpen: boolean) {
-    cancelTimers()
     setOpen(nextOpen)
     if (!nextOpen) setSearch('')
   }
@@ -90,10 +62,10 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
             <button type="button" className={cn('hover:bg-muted focus-visible:ring-ring inline-flex min-w-0 items-center rounded-lg text-start transition-colors focus-visible:ring-2 focus-visible:outline-none', condensed ? 'h-7 max-w-full flex-nowrap justify-center gap-1 px-1' : 'flex-wrap gap-1 px-1 py-1')}
               title={condensed ? (roster.length === 1 ? roster[0]!.userName : t('tasks.teamCards.members', { count: teamCount })) : undefined}
               aria-label={t('tasks.teamCards.viewTeam')}
-              onPointerEnter={startHover}
-              onPointerLeave={stopHover}
-              onFocus={() => { cancelTimers(); setOpen(true) }}
-              onClick={event => { event.preventDefault(); event.stopPropagation(); cancelTimers(); setOpen(true) }}>
+              onClick={event => event.stopPropagation()}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+              }}>
               {condensed ? (
                 teamCount > 1 || roster.length > 1 ? <span className="text-muted-foreground inline-flex min-w-0 items-center gap-1 text-[11px] font-medium tabular-nums">
                   <UsersRound aria-hidden="true" className="size-3.5 shrink-0" />
@@ -118,7 +90,6 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" sideOffset={8} className="w-[min(22rem,calc(100vw-2rem))] p-3"
-            onPointerEnter={keepOpen} onPointerLeave={stopHover}
             onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="text-sm font-semibold">{t('tasks.teamCards.roster')}</span>
@@ -156,4 +127,5 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
     </div>
   )
 }
+
 

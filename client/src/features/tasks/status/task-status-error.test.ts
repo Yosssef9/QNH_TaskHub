@@ -30,3 +30,16 @@ describe('task status error feedback', () => {
     expect(taskStatusToastId(109)).not.toBe(taskStatusToastId(110))
   })
 })
+
+
+import { arTranslation } from '@/i18n/locales/ar/translation'
+import { enTranslation } from '@/i18n/locales/en/translation'
+
+it('provides every task status error in both languages', () => {
+  const keys = Object.keys(enTranslation.tasks.statusErrors) as Array<keyof typeof enTranslation.tasks.statusErrors>
+  expect(keys).toHaveLength(12)
+  for (const key of keys) {
+    expect(enTranslation.tasks.statusErrors[key]).toBeTruthy()
+    expect(arTranslation.tasks.statusErrors[key]).toBeTruthy()
+  }
+})

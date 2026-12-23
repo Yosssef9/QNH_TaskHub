@@ -25,3 +25,4 @@ export function taskStatusErrorKey(error: unknown): string {
 export function taskStatusToastId(taskId: number): string {
   return `task-status-error-${taskId}`
 }
+

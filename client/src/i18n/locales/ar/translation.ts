@@ -3866,6 +3866,20 @@ export const arTranslation = {
     created: 'تم إنشاء المهمة.',
     updated: 'تم تحديث المهمة.',
     statusUpdated: 'تم تحديث حالة المهمة.',
+    statusErrors: {
+      ownerCannotComplete: "لا يمكنك إكمال هذه المهمة لأنها مسندة إلى موظف آخر.",
+      meetingOwnerCannotComplete: "يمكن للمشارك المسند إليه فقط إكمال هذه المهمة.",
+      subtaskAssigneeCannotCompleteMain: "يمكن للمسند إليه المهمة الرئيسية فقط إكمالها.",
+      assigneeCannotCancel: "يمكن لمنشئ المهمة فقط إلغاؤها.",
+      meetingAssigneeStatusForbidden: "هذه الحالة غير متاحة للمشارك المسند إليه.",
+      collaborationAutomatic: "يتم احتساب حالة المهمة التعاونية تلقائياً.",
+      permissionDenied: "ليس لديك صلاحية تغيير حالة هذه المهمة.",
+      invalidTransition: "لا يمكن الانتقال إلى هذه الحالة.",
+      workCycleClosed: "دورة العمل مغلقة.",
+      notFound: "لم يتم العثور على المهمة.",
+      archivedList: "قائمة المهام مؤرشفة.",
+      generic: "تعذر تحديث حالة المهمة.",
+    },
     subtaskProgress: 'تقدم المهام الفرعية',
     deleted: 'تم حذف المهمة.',
     restored: 'تمت استعادة المهمة.',
@@ -4424,6 +4438,7 @@ export const arTranslation = {
     backHome: 'العودة إلى الرئيسية',
   },
 } as const
+
 
 
 

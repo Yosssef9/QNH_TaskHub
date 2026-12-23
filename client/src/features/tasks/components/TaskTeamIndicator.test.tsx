@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@/test/setup'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { i18n } from '@/i18n'
@@ -52,13 +52,55 @@ describe('collaborative task card',()=>{
     expect(screen.getByText('Sara Saleh')).toBeInTheDocument()
     expect(screen.queryByText('Yasser Hamza')).not.toBeInTheDocument()
   })
-  it('opens when the team badge is hovered and keeps the roster searchable',async()=>{
-    render(<TaskTeamIndicator summary={searchableSummary}/>)
-    fireEvent.pointerEnter(screen.getByRole('button',{name:'View assigned team'}), {pointerType:'mouse'})
-    expect(await screen.findByText('Yasser Hamza')).toBeInTheDocument()
-    expect(screen.getByRole('textbox',{name:'Search name, code or email…'})).toBeInTheDocument()
+  it.each([false, true])('does not open on hover or focus (condensed=%s)', async condensed => {
+    const user = userEvent.setup()
+    render(<TaskTeamIndicator summary={searchableSummary} condensed={condensed}/>)
+    const trigger = screen.getByRole('button', { name: 'View assigned team' })
+    await user.hover(trigger)
+    await user.tab()
+    expect(trigger).toHaveFocus()
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)) })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
-
+  it('opens a single-assignee roster on click and toggles closed', async () => {
+    const user = userEvent.setup()
+    render(<TaskTeamIndicator summary={{ teamTask: false, teamMemberCount: 1, teamRoster: [summary.teamRoster[0]!] }}/>)
+    const trigger = screen.getByRole('button', { name: 'View assigned team' })
+    await user.hover(trigger)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)) })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await user.click(trigger)
+    expect(await screen.findByText('Code: 2101 · Main task')).toBeInTheDocument()
+    await user.unhover(trigger)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)) })
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await user.click(trigger)
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+  })
+  it.each(['{Enter}', ' '])('supports keyboard activation and Escape dismissal (%s)', async key => {
+    const user = userEvent.setup()
+    render(<TaskTeamIndicator summary={searchableSummary}/>)
+    const trigger = screen.getByRole('button', { name: 'View assigned team' })
+    await user.tab()
+    expect(trigger).toHaveFocus()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await user.keyboard(key)
+    const search = await screen.findByRole('textbox', { name: 'Search name, code or email…' })
+    await user.type(search, 'sara@')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+    await waitFor(() => expect(trigger).toHaveFocus())
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('textbox')).toHaveValue('')
+  })
+  it('dismisses on outside click without reopening on restored focus', async () => {
+    const user = userEvent.setup()
+    render(<><TaskTeamIndicator summary={summary}/><button type="button">Outside</button></>)
+    const trigger = screen.getByRole('button', { name: 'View assigned team' })
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('button', { name: 'Outside' }))
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+  })
 })
-
-
