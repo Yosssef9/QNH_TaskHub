@@ -20,6 +20,12 @@ describe('management dashboard',()=>{
     show();await screen.findByText('Daily executive summary')
     expect(screen.getByText(`Showing ${sampleDashboard.items.length} of ${sampleDashboard.counts.tableTotal} tasks`)).toBeInTheDocument()
     expect(getManagementDashboard).toHaveBeenCalledWith(expect.objectContaining({page:1}))
+    const table=screen.getByRole('table')
+    expect(table.parentElement).toHaveClass('relative','overscroll-contain')
+    expect(table.parentElement!.lastElementChild).toHaveClass('relative')
+    const monitoring=screen.getByRole('heading',{name:'Task monitoring'}).parentElement!.parentElement!
+    expect(monitoring.parentElement!.lastElementChild).toBe(monitoring)
+
   })
   it('renders all full dashboard sections and uses a selected single group',async()=>{
     show();expect(await screen.findByText('Daily executive summary')).toBeInTheDocument();
@@ -166,4 +172,5 @@ describe('management dashboard',()=>{
   })
 
 })
+
 

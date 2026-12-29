@@ -108,7 +108,7 @@ export function HomePage() {
     return <LoadingState fullPage />
   }
 
-  return <div className="w-full min-w-0 space-y-4 pb-10">
+  return <div data-management-home={activeWorkspace==='management'?'true':undefined} className={cn("w-full min-w-0 space-y-4",activeWorkspace==='personal'&&"pb-10")}>
     <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
       <div className="min-w-0">
         <p className="text-primary text-xs font-semibold">{activeWorkspace==='management'?t('oversight.managementWorkspace'):t('workDashboard.eyebrow')}</p>
@@ -332,5 +332,6 @@ function activityTone(event:DashboardActivity):string {
   if(event.eventType.includes('DELET')||event.eventType.includes('REMOV'))return 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
   return 'bg-primary/10 text-primary'
 }
+
 
 

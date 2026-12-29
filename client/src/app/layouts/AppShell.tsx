@@ -86,7 +86,7 @@ export function AppShell() {
 
         <main
           aria-busy={navigationPending}
-          className={cn('mx-auto w-full p-4 sm:p-6 lg:p-8', wideWorkspace ? 'max-w-none' : 'max-w-[100rem]')}
+          className={cn('mx-auto w-full p-4 sm:p-6 lg:p-8 [&:has(>[data-management-home=true])]:pb-4', wideWorkspace ? 'max-w-none' : 'max-w-[100rem]')}
         >
           <Outlet />
         </main>
@@ -95,4 +95,5 @@ export function AppShell() {
     </DiscussionsWhatsNewProvider>
   )
 }
+
 
