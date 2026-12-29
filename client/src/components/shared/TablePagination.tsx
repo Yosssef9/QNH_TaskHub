@@ -14,6 +14,7 @@ export interface TablePaginationProps {
   onPageChange: (page: number) => void
   onPageSizeChange?: (pageSize: number) => void
   pageSizes?: readonly number[]
+  busy?: boolean
   className?: string
 }
 
@@ -27,6 +28,7 @@ export function TablePagination({
   onPageChange,
   onPageSizeChange,
   pageSizes = [25, 50, 100],
+  busy = false,
   className,
 }: TablePaginationProps) {
   const { i18n, t } = useTranslation()
@@ -39,9 +41,11 @@ export function TablePagination({
   return (
     <nav
       aria-label={t('pagination.label')}
+      aria-busy={busy}
       className={cn(
         'flex flex-col gap-4 border-t p-4 lg:flex-row lg:items-center lg:justify-between',
-        className,
+        busy = false,
+  className,
       )}
     >
       <p className="text-muted-foreground text-sm" aria-live="polite">
@@ -62,6 +66,7 @@ export function TablePagination({
             size="sm"
             variant={pageSize === size ? 'default' : 'outline'}
             aria-pressed={pageSize === size}
+            disabled={busy}
             onClick={() => onPageSizeChange(size)}
           >
             {size}
@@ -72,7 +77,7 @@ export function TablePagination({
           size="icon"
           variant="outline"
           aria-label={t('pagination.previous')}
-          disabled={safePage <= 1}
+          disabled={busy || safePage <= 1}
           onClick={() => onPageChange(safePage - 1)}
         >
           <PreviousIcon aria-hidden="true" className="size-4" />
@@ -86,7 +91,7 @@ export function TablePagination({
           size="icon"
           variant="outline"
           aria-label={t('pagination.next')}
-          disabled={safePage >= safeTotalPages}
+          disabled={busy || safePage >= safeTotalPages}
           onClick={() => onPageChange(safePage + 1)}
         >
           <NextIcon aria-hidden="true" className="size-4" />
@@ -95,4 +100,5 @@ export function TablePagination({
     </nav>
   )
 }
+
 

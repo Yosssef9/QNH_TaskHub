@@ -14,6 +14,8 @@ import { Link, useSearchParams } from 'react-router'
 import { getOversightScope } from '@/features/oversight/oversight.api'
 import { OversightTasksPanel } from '@/features/oversight/OversightTasksPanel'
 import { Button } from '@/components/ui/button'
+import { LoadingState } from '@/components/shared/LoadingState'
+import { resolveHomeWorkspace, type HomeWorkspace } from './home-workspace'
 import { Card } from '@/components/ui/card'
 import { useDiscussionsWhatsNew } from '@/features/announcements/DiscussionsWhatsNew'
 import { hasKpiWorkCyclesAccess } from '@/features/auth/access-permissions'
@@ -53,13 +55,13 @@ export function HomePage() {
   const queryClient=useQueryClient()
   const management=useQuery({queryKey:['oversight','scope',user?.user.userId],queryFn:getOversightScope,enabled:Boolean(user),refetchInterval:30000,staleTime:0})
   const canManage=Boolean(!management.isError&&management.data?.canManage)
-  const preferenceKey=`taskhub:home-workspace:${user?.user.userId??'guest'}`
+  const preferenceKey=`taskhub:home-workspace-session:${user?.user.userId??'guest'}`
   let remembered:string|null=null
-  try { remembered=localStorage.getItem(preferenceKey) } catch { /* optional preference */ }
-  const activeWorkspace=canManage&&(params.get('workspace')??remembered)==='management'?'management':'personal'
+  try { remembered=sessionStorage.getItem(preferenceKey) } catch { /* optional preference */ }
+  const activeWorkspace=resolveHomeWorkspace(management.isError?undefined:management.data,params.get('workspace'),remembered)
   const initialGroup=Number(params.get('group'))||null
-  function switchWorkspace(workspace:'personal'|'management') {
-    try {localStorage.setItem(preferenceKey,workspace)} catch { /* optional preference */ }
+  function switchWorkspace(workspace:HomeWorkspace) {
+    try {sessionStorage.setItem(preferenceKey,workspace)} catch { /* optional preference */ }
     const next=new URLSearchParams(params);next.set('workspace',workspace);next.delete('group');setParams(next,{replace:true})
   }
   const whatsNew = useDiscussionsWhatsNew()
@@ -101,6 +103,11 @@ export function HomePage() {
     void lists.refetch();void listCounts.refetch();void discussionUnread.refetch()
   }
 
+  // Do not flash the personal dashboard before the server resolves group membership.
+  if (user && management.isPending && params.get('workspace')!=='personal') {
+    return <LoadingState fullPage />
+  }
+
   return <div className="w-full min-w-0 space-y-4 pb-10">
     <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
       <div className="min-w-0">
@@ -110,7 +117,8 @@ export function HomePage() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="bg-card text-muted-foreground hidden rounded-lg border px-3 py-2 text-xs font-medium md:inline-flex"><CalendarDays className="me-2 size-4"/>{formattedDate(today,locale)}</span>
-        {activeWorkspace==='personal'&&<><Button size="sm" onClick={()=>setCreateTaskOpen(true)} disabled={!lists.data?.length}><Plus className="size-4"/>{t('workDashboard.newTask')}</Button>
+        {(activeWorkspace==='personal'||management.data?.ownAllowed)&&<Button size="sm" onClick={()=>setCreateTaskOpen(true)} disabled={!lists.data?.length}><Plus className="size-4"/>{t('workDashboard.newTask')}</Button>}
+        {activeWorkspace==='personal'&&<>
         {canCreateMeeting?<Button size="sm" variant="outline" onClick={()=>setCreateMeetingOpen(true)}><CalendarPlus2 className="size-4"/>{t('home.newMeetingAction')}</Button>:null}
         <Link to="/calendar" className="hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold"><CalendarDays className="size-4"/>{t('workDashboard.calendar')}</Link></>}
         <Button size="sm" variant="ghost" onClick={refreshDashboard} aria-label={t('workDashboard.refresh')}><RefreshCw className={cn('size-4',(activeWorkspace==='management'?management.isFetching:dashboard.isFetching)&&'animate-spin')}/></Button>

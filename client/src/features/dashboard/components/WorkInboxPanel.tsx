@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { SearchInput } from '@/components/shared/SearchInput'
+import { usePageTransition } from '@/components/shared/use-page-transition'
 import { TablePagination } from '@/components/shared/TablePagination'
 import { Card } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -56,6 +57,7 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
   const locale=i18n.language.startsWith('ar')?'ar-SA':'en-SA'
   const Arrow=direction==='rtl'?ArrowLeft:ArrowRight
   const today=formatRiyadhDateInput(Date.now())
+  const pageRef=usePageTransition(filters.page,query.isPlaceholderData||query.isPending)
   const total=query.data?.total??0
   const dest=dashboardWorkDestination(filters)
   function update<K extends keyof WorkFilters>(key:K,value:WorkFilters[K]) {
@@ -93,7 +95,7 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
     <AnimatedState stateKey={filters.tab+'-'+(query.isPending?'loading':query.isError?'error':query.data.items.length?'content':'empty')}>{query.isError?<div role="alert" className="text-destructive p-8 text-center text-sm">{t('workDashboard.loadError')}</div>
       :query.isPending?<div className="space-y-2 p-4" aria-busy="true">{Array.from({length:5},(_,i)=><div key={i} className="bg-muted h-12 animate-pulse rounded"/>)}</div>
       :!query.data.items.length?<div className="text-muted-foreground flex flex-col items-center gap-2 p-10 text-center"><ListChecks className="size-6 opacity-60"/><p className="text-sm">{t('workDashboard.noTasks')}</p></div>
-      :<div className={cn('min-w-0 overflow-x-auto transition-opacity',query.isFetching&&'opacity-60')}>
+      :<div ref={pageRef} className={cn('min-w-0 overflow-x-auto transition-opacity',query.isFetching&&'opacity-60')}>
         <table className="w-full min-w-[620px] text-start text-xs">
           <thead className="bg-muted/35 text-muted-foreground border-y"><tr>
             <th scope="col" className="px-4 py-3 text-start font-semibold">{t('workDashboard.task')}</th>
@@ -117,7 +119,7 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
       </div>}</AnimatedState>
     {isPreview?<Link to={dest} className="text-primary hover:bg-muted/30 inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-xs font-semibold hover:underline">
       {t('workDashboard.viewRemaining',{count:Math.max(0,total-(query.data?.items.length??0))})}<Arrow className="size-4"/>
-    </Link>:!query.isError && total>0?<TablePagination page={filters.page} totalPages={Math.ceil(total/filters.pageSize)} pageSize={filters.pageSize} totalRows={total}
+    </Link>:!query.isError && total>0?<TablePagination busy={query.isPlaceholderData} page={filters.page} totalPages={Math.ceil(total/filters.pageSize)} pageSize={filters.pageSize} totalRows={total}
       startRow={(filters.page-1)*filters.pageSize+1} endRow={Math.min(filters.page*filters.pageSize,total)} pageSizes={[10,20,50]}
       onPageChange={page=>setFilters(old=>({...old,page}))} onPageSizeChange={pageSize=>setFilters(old=>({...old,page:1,pageSize}))}/>:null}
   </Card>
@@ -136,5 +138,6 @@ function WorkSelect({label,value,values,onChange,text,kind}:{label:string;value:
     <SelectContent>{values.map(option=><SelectItem key={option} value={option}>{optionLabel(option)}</SelectItem>)}</SelectContent>
   </Select>
 }
+
 
 

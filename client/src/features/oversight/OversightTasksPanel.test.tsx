@@ -25,7 +25,8 @@ describe('management dashboard',()=>{
     const distribution=screen.getByRole('heading',{name:'Task status distribution'}).parentElement!.parentElement!
     expect(daily.parentElement).toBe(breakdown.parentElement)
     expect(attention.parentElement).toBe(distribution.parentElement)
-    expect(daily.parentElement).not.toBe(attention.parentElement)
+    expect(daily.parentElement).toBe(attention.parentElement)
+    expect([...daily.parentElement!.children]).toEqual([daily,attention,breakdown,distribution])
     expect(getManagementDashboard).toHaveBeenCalledWith(expect.objectContaining({groupId:3}))
     expect(screen.queryByText(/view all/i)).not.toBeInTheDocument()
   })
@@ -38,20 +39,27 @@ describe('management dashboard',()=>{
     expect(search).toHaveValue('patient')
     await waitFor(()=>expect(getManagementDashboard).toHaveBeenLastCalledWith(expect.objectContaining({search:'patient'})),{timeout:5000})
   })
-  it('searches both analytics tabs locally and preserves the original bar scale',async()=>{
+  it('searches both analytics tabs locally and preserves the original bar proportions',async()=>{
     const user=userEvent.setup();show();await screen.findByText('Daily executive summary')
     const panel=screen.getByRole('heading',{name:'Task breakdown'}).parentElement!.parentElement!
     const search=within(panel).getByRole('searchbox',{name:'Search departments'})
-    const width=within(panel).getByRole('button',{name:/Nursing/}).querySelector<HTMLElement>('[data-segment="todo"]')!.style.width
+    const weight=within(panel).getByRole('button',{name:/Nursing/}).querySelector<HTMLElement>('[data-segment="todo"]')!.style.flexGrow
     const calls=vi.mocked(getManagementDashboard).mock.calls.length
     await user.type(search,'التمريض')
-    await waitFor(()=>expect(within(panel).queryByRole('button',{name:/Quality Management/})).not.toBeInTheDocument())
-    expect(within(panel).getByRole('button',{name:/Nursing/}).querySelector<HTMLElement>('[data-segment="todo"]')!.style.width).toBe(width)
+    expect(search).toHaveValue('التمريض')
+    await waitFor(()=>{
+      expect(within(panel).queryByRole('button',{name:/Quality Management/})).not.toBeInTheDocument()
+      expect(within(panel).getByRole('button',{name:/Nursing/})).toBeInTheDocument()
+    })
+    expect(within(panel).getByRole('button',{name:/Nursing/}).querySelector<HTMLElement>('[data-segment="todo"]')!.style.flexGrow).toBe(weight)
     await user.click(within(panel).getByRole('button',{name:'Employee'}))
     const employeeSearch=await within(panel).findByRole('searchbox',{name:'Search employee name or code'})
     expect(employeeSearch).toHaveValue('')
     await user.type(employeeSearch,'3001')
-    await waitFor(()=>expect(within(panel).queryByRole('button',{name:/Omar Ali/})).not.toBeInTheDocument())
+    await waitFor(()=>{
+      expect(within(panel).queryByRole('button',{name:/Omar Ali/})).not.toBeInTheDocument()
+      expect(within(panel).getByRole('button',{name:/Sara Ahmed/})).toBeInTheDocument()
+    })
     expect(within(panel).getByRole('button',{name:/Sara Ahmed/})).toBeInTheDocument()
     await user.clear(employeeSearch);await user.type(employeeSearch,'not-found')
     expect(await within(panel).findByText('No matching results')).toBeInTheDocument()
@@ -62,6 +70,10 @@ describe('management dashboard',()=>{
     const department=screen.getByRole('button',{name:/Quality Management/})
     expect(department.querySelector('[data-segment="overdue"]')).toHaveAttribute('data-count','2')
     expect(department.querySelector('[data-segment="todo"]')).toHaveAttribute('data-count','2')
+    const segments=[...department.querySelectorAll<HTMLElement>('[data-segment]')]
+    expect(segments.every(segment=>Number(segment.style.flexGrow)===Number(segment.dataset.count))).toBe(true)
+    expect(segments[0]!.parentElement).toHaveClass('w-full','min-w-0')
+    expect(segments.every(segment=>segment.classList.contains('basis-0'))).toBe(true)
     expect([...department.querySelectorAll('[data-count]')].reduce((n,el)=>n+Number(el.getAttribute('data-count')),0)).toBe(18)
     await user.click(screen.getByRole('button',{name:'Employee'}))
     const employee=await screen.findByRole('button',{name:/Sara Ahmed/})
@@ -149,4 +161,3 @@ describe('management dashboard',()=>{
   })
 
 })
-

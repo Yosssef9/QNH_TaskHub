@@ -24,7 +24,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { TablePagination } from '@/components/shared/TablePagination'
 import { SegmentedTabs } from '@/components/shared/SegmentedTabs'
 import { YouBadge } from '@/components/shared/YouBadge'
-import { StableRegion } from '@/components/shared/StableRegion'
+import { usePageTransition } from '@/components/shared/use-page-transition'
 import { CollapseContent } from '@/components/shared/CollapseContent'
 import { motion, useReducedMotion } from 'motion/react'
 import { AnimatedState } from '@/components/shared/TaskHubMotion'
@@ -55,8 +55,8 @@ function Panel({title,icon,action,children,className}:{title:string;icon:ReactNo
     </div>{children}
   </Card>
 }
-function Pager({page,total,size,onChange}:{page:number;total:number;size:number;onChange:(page:number)=>void}) {
-  return <CollapseContent open={total>size}><TablePagination page={page} totalPages={Math.ceil(total/size)} pageSize={size} totalRows={total}
+function Pager({page,total,size,onChange,busy=false}:{page:number;total:number;size:number;onChange:(page:number)=>void;busy?:boolean}) {
+  return <CollapseContent open={total>size}><TablePagination busy={busy} page={page} totalPages={Math.ceil(total/size)} pageSize={size} totalRows={total}
     startRow={Math.min((page-1)*size+1,total)} endRow={Math.min(page*size,total)} pageSizes={[]} onPageChange={onChange} className="px-3 py-2"/></CollapseContent>
 }
 function Empty({title,description,icon=ClipboardList,action}:{title:string;description:string;icon?:LucideIcon;action?:ReactNode}) {
@@ -66,7 +66,6 @@ const selectedClass='border-primary/60 bg-primary/9 ring-1 ring-inset ring-prima
 const filterButton='rounded-lg border border-transparent outline-none transition-[background-color,border-color,box-shadow] hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring'
 function Breakdown({rows,name,onSelect,selected,search,employeeCodes}:{rows:ManagementBreakdown[];search:string;employeeCodes?:ReadonlyMap<number,string>|undefined;name:(d:ManagementDepartment)=>string;onSelect:(id:number)=>void;selected:number|undefined}) {
   const {t}=useTranslation()
-  const max=Math.max(1,...rows.map(row=>row.total))
   const query=search.trim().toLowerCase()
   const visibleRows=rows.filter(row=>!query||[name(row),row.nameAr,row.nameEn,employeeCodes?.get(row.id)].some(value=>value?.toLowerCase().includes(query)))
   const reducedMotion=useReducedMotion()
@@ -77,8 +76,8 @@ function Breakdown({rows,name,onSelect,selected,search,employeeCodes}:{rows:Mana
     {visibleRows.map(row=><motion.button layout={reducedMotion?false:'position'} initial={reducedMotion?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reducedMotion?0:0.18}} key={row.id} type="button" onClick={()=>onSelect(row.id)} aria-pressed={selected===row.id}
       className={cn(filterButton,'grid w-full grid-cols-[minmax(6rem,1fr)_minmax(4rem,1.5fr)_2.5rem] items-center gap-2 px-2.5 py-2.5 text-start text-xs sm:gap-3',selected===row.id&&selectedClass)}>
       <span className="min-w-0 break-words font-semibold leading-5">{name(row)}</span>
-      <span className="flex h-3.5 overflow-hidden rounded-full bg-muted" title={[...statuses.map(s=>`${t('tasks.statuses.'+s.key)}: ${row[s.count]}`),`${t('management.overdue')}: ${row.overdue}`].join(' · ')} aria-label={[...statuses.map(s=>`${t('tasks.statuses.'+s.key)}: ${row[s.count]}`),`${t('management.overdue')}: ${row.overdue}`].join(', ')}>
-        {breakdownSegments(row).map(segment=><span key={segment.key} data-segment={segment.key} data-count={segment.count} className={cn(segment.key==='overdue'?'bg-red-500 dark:bg-red-400':statuses.find(s=>s.count===segment.key)?.color,'shrink-0 transition-[width] duration-300 motion-reduce:transition-none')} style={{width:`${segment.count/max*100}%`}}/>)}
+      <span className="flex h-3.5 w-full min-w-0 overflow-hidden rounded-full bg-muted" title={[...statuses.map(s=>`${t('tasks.statuses.'+s.key)}: ${row[s.count]}`),`${t('management.overdue')}: ${row.overdue}`].join(' · ')} aria-label={[...statuses.map(s=>`${t('tasks.statuses.'+s.key)}: ${row[s.count]}`),`${t('management.overdue')}: ${row.overdue}`].join(', ')}>
+        {breakdownSegments(row).map(segment=><span key={segment.key} data-segment={segment.key} data-count={segment.count} className={cn(segment.key==='overdue'?'bg-red-500 dark:bg-red-400':statuses.find(s=>s.count===segment.key)?.color,'min-w-0 basis-0 shrink-0 transition-[flex-grow] duration-300 motion-reduce:transition-none')} style={{flexGrow:segment.count}}/>)}
       </span>
       <span className="flex items-center justify-end gap-1 text-end font-bold tabular-nums">{row.total}{selected===row.id&&<Check className="size-3 text-primary" aria-hidden="true"/>}</span>
     </motion.button>)}
@@ -140,6 +139,9 @@ export function OversightTasksPanel({scope,actorId,initialGroup=null}:{scope:Ove
   },refetchInterval:30000,staleTime:0})
   const data=query.data
   const report=data?.report??effectiveFilters
+  const paginationScope=JSON.stringify([scopeSignature,columnOrder.order,{...report,page:1,feedPage:1,attentionPage:1}])
+  const desktopPageRef=usePageTransition(report.page,query.isPlaceholderData,paginationScope)
+  const mobilePageRef=usePageTransition(report.page,query.isPlaceholderData,paginationScope)
   const groups=useMemo(()=>new Map((data?.taskGroups??[]).map(g=>[g.id,g])),[data?.taskGroups])
   const lists=useMemo(()=>new Map((data?.lists??[]).map(l=>[l.id,l])),[data?.lists])
   const pathFor=(id:number|null)=>taskGroupPath(groups,id)
@@ -287,7 +289,7 @@ export function OversightTasksPanel({scope,actorId,initialGroup=null}:{scope:Ove
             {data.attention.length===0?<Empty title={t('management.emptyAttention')} description={t('management.noAttention')} icon={CheckCircle2}/>:data.attention.map(task=><div key={task.id} onClick={rowClick(task)} className="task-surface flex items-center gap-2 rounded-md px-2 py-3"><div className={cn('w-1 self-stretch shrink-0 rounded-full',report.attention==='OVERDUE'?'bg-destructive':'bg-amber-500')}/><div className="min-w-0 flex-1">{nameButton(task)}<div className="text-muted-foreground text-xs break-words">{departments(task)} · {owner(task)}</div></div><span className={cn('max-w-28 shrink-0 text-end text-xs tabular-nums',report.attention==='OVERDUE'?'text-destructive font-semibold':'text-muted-foreground')}>{report.attention==='OVERDUE'?<><span className="block rounded-md bg-destructive/10 px-1.5 py-1">{t('management.daysOverdue',{count:overdueDays(task.dueDate)})}</span><span className="mt-1 block font-normal text-muted-foreground">{fmt(task.dueDate)}</span></>:fmt(task.dueDate)}</span></div>)}
           </div></AnimatedState><Pager page={report.attentionPage} total={data.counts.attentionTotal} size={15} onChange={v=>page('attentionPage',v)}/>
         </Panel>
-        <Panel className="flex flex-col lg:self-stretch" title={t('management.breakdown')} icon={<Building2 className="size-5"/>} action={<div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial"><div className="min-w-0 flex-1 basis-48"><SearchInput key={breakdown} value={breakdownSearch} onChange={setBreakdownSearch} debounceMs={0} placeholder={t(breakdown==='department'?'management.breakdownSearchDepartment':'management.breakdownSearchEmployee')} ariaLabel={t(breakdown==='department'?'management.breakdownSearchDepartment':'management.breakdownSearchEmployee')}/></div><SegmentedTabs label={t('management.breakdown')} value={breakdown} onChange={value=>{setBreakdown(value);setBreakdownSearch('')}} options={(['department','employee'] as const).map(value=>({value,label:<Choice icon={value==='department'?Building2:UserRound}>{t('management.'+value)}</Choice>}))}/></div>}>
+        <Panel className="flex flex-col lg:self-stretch" title={t('management.breakdown')} icon={<Building2 className="size-5"/>} action={<div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial"><div className="min-w-0 flex-1 basis-48"><SearchInput key={breakdown} value={breakdownSearch} onChange={setBreakdownSearch} debounceMs={300} placeholder={t(breakdown==='department'?'management.breakdownSearchDepartment':'management.breakdownSearchEmployee')} ariaLabel={t(breakdown==='department'?'management.breakdownSearchDepartment':'management.breakdownSearchEmployee')}/></div><SegmentedTabs label={t('management.breakdown')} value={breakdown} onChange={value=>{setBreakdown(value);setBreakdownSearch('')}} options={(['department','employee'] as const).map(value=>({value,label:<Choice icon={value==='department'?Building2:UserRound}>{t('management.'+value)}</Choice>}))}/></div>}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-xs text-muted-foreground">{statuses.map(s=><span key={s.key} className="flex items-center gap-1.5"><span className={cn('size-2.5 rounded-sm',s.color)}/>{t('tasks.statuses.'+s.key)}</span>)}<span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-red-500 dark:bg-red-400"/>{t('management.overdue')}</span></div>
           <div className="grid grid-cols-[minmax(6rem,1fr)_minmax(4rem,1.5fr)_2.5rem] items-center gap-2 border-y bg-muted/20 px-5 py-2 text-[11px] font-semibold text-muted-foreground sm:gap-3"><span>{t('management.'+breakdown)}</span><span>{t('management.statusMix')}</span><span className="text-end">{t('management.count')}</span></div>
           <div className="min-h-0 flex-1"><AnimatedState stateKey={breakdown}><Breakdown search={breakdownSearch} employeeCodes={breakdown==='employee'?new Map(data.employees.map(employee=>[employee.id,employee.code])):undefined} rows={breakdown==='department'?data.byDepartment:data.byEmployee} name={breakdown==='department'?deptName:d=>d.nameEn??String(d.id)} selected={breakdown==='department'?filters.departmentId:filters.employeeId} onSelect={id=>{const key=breakdown==='department'?'departmentId':'employeeId';optional(key,filters[key]===id?null:id)}}/></AnimatedState></div>
@@ -347,8 +349,8 @@ export function OversightTasksPanel({scope,actorId,initialGroup=null}:{scope:Ove
             <DateRange label={t('oversight.lastUpdate')} from={filters.updatedFrom} to={filters.updatedTo} maxDate={today} onFrom={v=>setRange('updatedFrom',v)} onTo={v=>setRange('updatedTo',v)}/>
           </div></CollapseContent>
         </div>
-        <StableRegion><div>{!data.items.length?<Empty title={t(tableHasFilters||scopeHasFilters?'management.emptyFiltered':'management.emptyTasks')} description={t(tableHasFilters||scopeHasFilters?'management.emptyFilteredDescription':'management.emptyTasksDescription')} action={tableHasFilters?<Button variant="outline" size="sm" onClick={()=>{setFilters(f=>{const next:ManagementFilters={...f,metric:'ALL',search:'',priority:'ALL',deadline:'ALL',progress:'ALL',taskType:'ALL',permission:'ALL',page:1};delete next.dueFrom;delete next.dueTo;delete next.updatedFrom;delete next.updatedTo;delete next.listId;delete next.taskGroupId;return next})}}>{t('management.clearTableFilters')}</Button>:scopeHasFilters?<Button variant="outline" size="sm" onClick={clearAll}>{t('management.clearAll')}</Button>:undefined}/>:<>
-          <div className="hidden max-h-[36rem] overflow-auto md:block"><table ref={tableRef} className="w-full text-start text-xs">
+        <div>{!data.items.length?<Empty title={t(tableHasFilters||scopeHasFilters?'management.emptyFiltered':'management.emptyTasks')} description={t(tableHasFilters||scopeHasFilters?'management.emptyFilteredDescription':'management.emptyTasksDescription')} action={tableHasFilters?<Button variant="outline" size="sm" onClick={()=>{setFilters(f=>{const next:ManagementFilters={...f,metric:'ALL',search:'',priority:'ALL',deadline:'ALL',progress:'ALL',taskType:'ALL',permission:'ALL',page:1};delete next.dueFrom;delete next.dueTo;delete next.updatedFrom;delete next.updatedTo;delete next.listId;delete next.taskGroupId;return next})}}>{t('management.clearTableFilters')}</Button>:scopeHasFilters?<Button variant="outline" size="sm" onClick={clearAll}>{t('management.clearAll')}</Button>:undefined}/>:<>
+          <div ref={desktopPageRef} className="hidden max-h-[36rem] overflow-auto md:block"><table ref={tableRef} className="w-full text-start text-xs">
           <thead className="sticky top-0 z-10 bg-muted text-muted-foreground"><tr>{columnOrder.order.map(column=>{
             const dragProps=columnOrder.target(column), style=cn('whitespace-nowrap px-3 py-2 transition-colors',columnOrder.over===column&&'bg-primary/15 ring-inset ring-1 ring-primary',column==='TITLE'&&columnOrder.order[0]===column&&'sticky start-0 z-20 bg-muted')
             const dragHandle=<span draggable onDragStart={e=>columnOrder.dragStart(e,column)} onDragEnd={columnOrder.dragEnd} className="inline-flex cursor-grab rounded p-0.5 text-muted-foreground hover:bg-muted-foreground/10 active:cursor-grabbing" title={t('management.columnHint')}><GripVertical className="size-3.5"/></span>
@@ -360,15 +362,11 @@ export function OversightTasksPanel({scope,actorId,initialGroup=null}:{scope:Ove
               return <td key={column} data-column-key={task.id+'-'+column} className={cn('px-3 py-3',column==='TITLE'?'min-w-44 max-w-64':column==='LOCATION'?'min-w-36 max-w-60':column==='ASSIGNEE'?'min-w-32 max-w-48':column==='PROGRESS'?'min-w-24':['STATUS','PRIORITY','DEADLINE','UPDATED','PERMISSION'].includes(column)?'whitespace-nowrap':'min-w-28 max-w-48 break-words',column==='TITLE'&&columnOrder.order[0]===column&&'sticky start-0 z-[1]',column==='DEADLINE'&&task.dueDate&&task.dueDate<today&&['TODO','IN_PROGRESS'].includes(task.status)&&'font-semibold text-destructive',column==='UPDATED'&&'text-muted-foreground')}>{content[column]}</td>
             })}
           </tr>)}</tbody></table></div>
-          <div className="max-h-[36rem] divide-y overflow-y-auto md:hidden">{data.items.map(task=><article key={task.id} onClick={rowClick(task)} className="task-surface space-y-2 p-3"><div className="flex items-start justify-between gap-2">{nameButton(task)}<TaskStatusIndicator className="shrink-0" status={task.status} pill/></div><div className="grid grid-cols-2 gap-2 text-xs">{[[t('management.taskLocation'),location(task)],[t('management.department'),departments(task)],[t('oversight.owner'),owner(task)],[t('oversight.assignee'),<EmployeeGroup employees={task.assignees}/>],[t('oversight.due'),fmt(task.dueDate)],[t('oversight.lastUpdate'),fmt(task.updatedAtUtc,true)],[t('management.progress'),progressCell(task)],[t('management.latestAction'),action(task)],[t('oversight.permission'),<Permission permission={task.permission}/>]].map(([label,value],i)=><div key={i} className="min-w-0 break-words"><div className="text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>)}</div><TaskPriorityIndicator priority={task.priority} pill/></article>)}</div>
-        </>}</div></StableRegion>
-        <div><Pager page={report.page} total={data.counts.tableTotal} size={20} onChange={v=>page('page',v)}/></div>
+          <div ref={mobilePageRef} className="max-h-[36rem] overflow-y-auto md:hidden"><div data-page-rows className="divide-y">{data.items.map(task=><article key={task.id} onClick={rowClick(task)} className="task-surface space-y-2 p-3"><div className="flex items-start justify-between gap-2">{nameButton(task)}<TaskStatusIndicator className="shrink-0" status={task.status} pill/></div><div className="grid grid-cols-2 gap-2 text-xs">{[[t('management.taskLocation'),location(task)],[t('management.department'),departments(task)],[t('oversight.owner'),owner(task)],[t('oversight.assignee'),<EmployeeGroup employees={task.assignees}/>],[t('oversight.due'),fmt(task.dueDate)],[t('oversight.lastUpdate'),fmt(task.updatedAtUtc,true)],[t('management.progress'),progressCell(task)],[t('management.latestAction'),action(task)],[t('oversight.permission'),<Permission permission={task.permission}/>]].map(([label,value],i)=><div key={i} className="min-w-0 break-words"><div className="text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>)}</div><TaskPriorityIndicator priority={task.priority} pill/></article>)}</div></div>
+        </>}</div>
+        <div><Pager busy={query.isPlaceholderData} page={report.page} total={data.counts.tableTotal} size={20} onChange={v=>page('page',v)}/></div>
       </Panel>
     </div>}
     {taskId!==null&&<TaskDetailsDrawer taskId={taskId} locationLabels={openedLocation} onOpenChange={open=>{if(!open){setTaskId(null);void cache.invalidateQueries({queryKey:['oversight','tasks']})}}}/>}
   </section>
 }
-
-
-
-
