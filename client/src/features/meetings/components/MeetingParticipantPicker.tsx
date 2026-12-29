@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { describeProtectedParticipant } from '../meeting-edit-restrictions'
 
+import { matchesSelectSearch, normalizeSelectSearch } from '@/components/shared/select-search'
 import type { SearchableSelectOption } from '@/components/shared/SearchableMultiSelect'
 import { Button } from '@/components/ui/button'
 import {
@@ -108,6 +109,9 @@ export function MeetingParticipantPicker({
     [options, suppliedSelectedOptions],
   )
 
+  const visibleOptions = /^\d+$/.test(normalizeSelectSearch(searchValue))
+    ? options.filter(option=>matchesSelectSearch({...option,employeeCode:option.employeeCode??option.description??''},searchValue))
+    : options
   const selectedOptions = useMemo(
     () =>
       values
@@ -314,20 +318,20 @@ export function MeetingParticipantPicker({
                   if (nearBottom && hasMore && !loadingMore && !loading) onLoadMore()
                 }}
               >
-                {loading && options.length === 0 ? (
+                {loading && visibleOptions.length === 0 ? (
                   <div className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin" />
                     {t('meetings.participantPicker.loadingUsers')}
                   </div>
                 ) : null}
 
-                {!loading && options.length === 0 ? (
+                {!loading && visibleOptions.length === 0 ? (
                   <div className="text-muted-foreground py-10 text-center text-sm">
                     {t('meetings.fields.noAttendees')}
                   </div>
                 ) : null}
 
-                {options.map((option) => {
+                {visibleOptions.map((option) => {
                   const selected = selectedKeys.has(valueKey(option.value))
                   return (
                     <CommandItem
@@ -335,7 +339,7 @@ export function MeetingParticipantPicker({
                       value={valueKey(option.value)}
                       keywords={[option.label, option.description ?? '']}
                       className={cn(
-                        'items-center rounded-lg px-3 py-2.5',
+                        'items-center rounded-lg px-2.5 py-1.5',
                         selected && 'bg-primary/[0.055]',
                       )}
                       onSelect={() => toggleOption(option)}
@@ -343,7 +347,7 @@ export function MeetingParticipantPicker({
                       <span
                         aria-hidden="true"
                         className={cn(
-                          'grid size-5 shrink-0 place-items-center rounded border',
+                          'grid size-4 shrink-0 place-items-center rounded border',
                           selected
                             ? 'border-primary bg-primary text-primary-foreground'
                             : 'border-input',
@@ -493,5 +497,6 @@ export function MeetingParticipantPicker({
     </Popover>
   )
 }
+
 
 

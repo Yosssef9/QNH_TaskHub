@@ -3,6 +3,9 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { EmployeeAvatar } from '@/components/shared/EmployeeAvatar'
+import { StableRegion } from '@/components/shared/StableRegion'
+import { matchesSelectSearch } from '@/components/shared/select-search'
 import { cn } from '@/lib/cn'
 
 export interface TaskTeamMember {
@@ -46,7 +49,7 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
   const mainDone = summary.mainCompletedCount ?? 0
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
-    return query ? roster.filter(user => `${user.userName} ${user.userCode} ${user.email ?? ''}`.toLocaleLowerCase().includes(query)) : roster
+    return query ? roster.filter(user => matchesSelectSearch({value:user.userId,label:user.userName,employeeCode:user.userCode,description:user.email??''},query)) : roster
   }, [roster, search])
   if (!roster.length && !hasTeam && !(condensed && teamCount > 0)) return null
 
@@ -78,9 +81,7 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
                 <UsersRound aria-hidden="true" className="size-3.5" />{t('tasks.teamCards.teamLabel', { count: teamCount })}
               </span> : null}
               {roster.slice(0, 3).map(user => (
-                <span key={user.userId} title={user.userName} className="bg-muted text-foreground grid size-7 shrink-0 place-items-center rounded-full border text-[10px] font-bold uppercase">
-                  {user.userName.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('') || <UserRound className="size-3.5" />}
-                </span>
+                <span key={user.userId} title={user.userName}><EmployeeAvatar name={user.userName}/></span>
               ))}
               {roster.length > 3 ? <span className="bg-muted text-muted-foreground grid size-7 shrink-0 place-items-center rounded-full border text-[10px] font-semibold">+{roster.length - 3}</span> : null}
               {!compact ? <span className="text-muted-foreground ms-1 max-w-44 truncate text-xs">
@@ -100,10 +101,10 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
               <Search className="text-muted-foreground pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2" aria-hidden="true" />
               <input className="border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border ps-9 pe-3 text-sm outline-none focus-visible:ring-2" aria-label={t('tasks.teamCards.search')} placeholder={t('tasks.teamCards.search')} value={search} onChange={event => setSearch(event.target.value)}/>
             </div> : null}
-            <div className="max-h-64 space-y-1 overflow-y-auto overscroll-contain">
+            <StableRegion><div className="max-h-64 space-y-1 overflow-y-auto overscroll-contain">
               {filtered.length ? filtered.map(user => (
                 <div key={user.userId} className="flex items-start gap-2 rounded-md px-2 py-2 hover:bg-muted/40">
-                  <UserRound className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <EmployeeAvatar name={user.userName}/>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{user.userName}</p>
                     <p className="text-muted-foreground text-xs">{t('tasks.assignment.userCodeLabel', { code: user.userCode })}{user.mainAssignee ? ` · ${t('tasks.teamCards.mainAssignment')}` : ` · ${t('tasks.teamCards.subtaskAssignment')}`}</p>
@@ -111,7 +112,7 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
                   </div>
                 </div>
               )) : <p className="text-muted-foreground px-2 py-4 text-center text-xs">{t('tasks.teamCards.noMatch')}</p>}
-            </div>
+            </div></StableRegion>
             <p className="text-muted-foreground mt-2 border-t pt-2 text-xs">{t('tasks.teamCards.privateHint')}</p>
           </PopoverContent>
         </Popover> : null}
@@ -127,5 +128,6 @@ export function TaskTeamIndicator({ summary, subtaskTotal = 0, subtaskCompleted 
     </div>
   )
 }
+
 
 

@@ -1,6 +1,7 @@
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion, useIsPresent } from 'motion/react'
 import type { ReactNode } from 'react'
 
+import { StableRegion } from './StableRegion'
 import { cn } from '@/lib/cn'
 
 export const taskHubEase = [0.22, 1, 0.36, 1] as const
@@ -22,23 +23,16 @@ export function AnimatedState({
   className?: string
   stateKey: string | number
 }) {
-  return (
-    <AnimatePresence initial={false} mode="wait">
-      <motion.div
-        key={stateKey}
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -3 }}
-        transition={{
-          duration: taskHubMotion.state,
-          ease: taskHubEase,
-        }}
-        className={className}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
-  )
+  return <StableRegion><AnimatePresence initial={false} mode="wait">
+    <StatePanel key={stateKey} className={className}>{children}</StatePanel>
+  </AnimatePresence></StableRegion>
+}
+
+function StatePanel({children,className}:{children:ReactNode;className?:string|undefined}){
+  const reduce=useReducedMotion()
+  const present=useIsPresent()
+  return <motion.div inert={!present} aria-hidden={!present} initial={reduce?false:{opacity:0,y:4}} animate={{opacity:1,y:0}}
+    exit={{opacity:0,y:-3}} transition={{duration:reduce?0:0.17,ease:taskHubEase}} className={className}>{children}</motion.div>
 }
 
 export function AnimatedFetching({
@@ -50,12 +44,13 @@ export function AnimatedFetching({
   children: ReactNode
   className?: string
 }) {
+  const reduce = useReducedMotion()
   return (
     <motion.div
       aria-busy={busy}
       animate={{ opacity: busy ? 0.82 : 1 }}
       transition={{
-        duration: taskHubMotion.fetching,
+        duration: reduce ? 0 : taskHubMotion.fetching,
         ease: taskHubEase,
       }}
       className={cn('relative', className)}
@@ -84,3 +79,4 @@ export const taskHubFadeMotion = {
     ease: taskHubEase,
   },
 } as const
+

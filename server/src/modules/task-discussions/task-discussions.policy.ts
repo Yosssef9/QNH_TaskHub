@@ -7,7 +7,7 @@ export type DiscussionScope = { taskId: number; subtaskId: number | null };
 /** Independent of task sharing. Private work, inactive memberships and child-only users cannot escape their scope. */
 export async function assertDiscussionAccess(userId: number, scope: DiscussionScope, write = false): Promise<void> {
   const access = await resolveTaskAccess(userId, scope.taskId);
-  if (!access || access.sharedPermission && access.capabilities.role === 'VIEWER' && userId !== access.ownerUserId) {
+  if (!access || (access.sharedPermission || access.oversightPermission) && access.capabilities.role === 'VIEWER' && userId !== access.ownerUserId) {
     throw denied();
   }
   const pool = await getDatabasePool();
@@ -69,3 +69,4 @@ export function canDeleteDiscussionAttachment(actorId:number, file:{
 }):boolean {
   return actorId===file.authorUserId && file.messageDeletedAtUtc===null;
 }
+

@@ -1,4 +1,6 @@
-import { useQuery, keepPreviousData } from '@tanstack/react-query'
+import { AnimatedState } from '@/components/shared/TaskHubMotion'
+import { taskSurfaceClick } from '@/components/shared/task-surface'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowDownUp, ArrowLeft, ArrowRight, CircleDot, Inbox, ListChecks } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,7 +48,7 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
   const query = useQuery({
     queryKey:['dashboard','work',filters],
     queryFn:()=>getDashboardWork(filters),
-    placeholderData:keepPreviousData,
+    placeholderData:(previous,former)=>(former?.queryKey[2] as WorkFilters|undefined)?.tab===filters.tab?previous:undefined,
     staleTime:30_000,
     refetchInterval:60_000,
   })
@@ -75,7 +77,7 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
     </div>
     <div role="tablist" aria-label={t('workDashboard.inbox')} className="flex gap-1 overflow-x-auto border-b px-3 pt-2">
       {TABS.map(tab=><button type="button" key={tab} role="tab" aria-selected={filters.tab===tab} onClick={()=>changeTab(tab)}
-        className={cn('focus-visible:ring-ring shrink-0 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors focus-visible:ring-2',filters.tab===tab?'border-primary text-primary':'text-muted-foreground hover:text-foreground border-transparent')}>
+        className={cn('focus-visible:ring-ring shrink-0 border-b-2 px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2',filters.tab===tab?'border-primary text-primary':'text-muted-foreground hover:text-foreground border-transparent')}>
         {t(`workDashboard.tabs.${tab}`)}{query.data?.summary?<span className="bg-muted text-foreground ms-1.5 rounded-full px-1.5 py-0.5 text-[10px]">{query.data.summary[tab]}</span>:null}
       </button>)}
     </div>
@@ -88,7 +90,7 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
         {!isPreview?<WorkSelect kind="sort" label={t('workDashboard.sort')} value={filters.sort} values={['urgency','created','due','priority']} onChange={value=>update('sort',value as WorkFilters['sort'])} text={value=>t(`workDashboard.sortOptions.${value}`)}/>:null}
       </div>
     </div>
-    {query.isError?<div role="alert" className="text-destructive p-8 text-center text-sm">{t('workDashboard.loadError')}</div>
+    <AnimatedState stateKey={filters.tab+'-'+(query.isPending?'loading':query.isError?'error':query.data.items.length?'content':'empty')}>{query.isError?<div role="alert" className="text-destructive p-8 text-center text-sm">{t('workDashboard.loadError')}</div>
       :query.isPending?<div className="space-y-2 p-4" aria-busy="true">{Array.from({length:5},(_,i)=><div key={i} className="bg-muted h-12 animate-pulse rounded"/>)}</div>
       :!query.data.items.length?<div className="text-muted-foreground flex flex-col items-center gap-2 p-10 text-center"><ListChecks className="size-6 opacity-60"/><p className="text-sm">{t('workDashboard.noTasks')}</p></div>
       :<div className={cn('min-w-0 overflow-x-auto transition-opacity',query.isFetching&&'opacity-60')}>
@@ -101,9 +103,9 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
             <th scope="col" className="px-4 py-3 text-start font-semibold">{t('workDashboard.due')}</th>
           </tr></thead>
           <tbody className="divide-y">{query.data.items.map(task=><tr key={task.taskId} tabIndex={0} role="link" aria-label={`${t('workDashboard.task')}: ${task.title}`}
-            onClick={()=>navigate(taskHref(task,filters.tab))}
+            onClick={taskSurfaceClick(()=>navigate(taskHref(task,filters.tab)))}
             onKeyDown={event=>{if(event.target!==event.currentTarget)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate(taskHref(task,filters.tab))}}}
-            className="hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:ring-primary cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2">
+            className="task-surface focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-2">
             <td className="max-w-[380px] px-4 py-3"><Link to={taskHref(task,filters.tab)} onClick={event=>event.stopPropagation()} title={task.title} className="hover:text-primary block truncate font-semibold hover:underline">{task.title}</Link>
               <span className="text-muted-foreground block truncate text-[11px]">{task.ownerName}{task.isAssigned&&task.isShared?` · ${t('workDashboard.alsoShared')}`:''}</span></td>
             <td className="text-muted-foreground max-w-[150px] truncate px-3 py-3" title={task.listName??''}>{task.listName??t(task.meetingId!==null?'workDashboard.meetingTask':task.isShared?'workDashboard.sharedContext':task.isAssigned?'workDashboard.assignedContext':'workDashboard.generalContext')}</td>
@@ -112,7 +114,7 @@ export function WorkInboxPanel({mode}: WorkInboxPanelProps) {
             <td className={cn('whitespace-nowrap px-4 py-3',task.dueDate&&task.dueDate<today&&task.status!=='DONE'&&task.status!=='CANCELLED'?'text-destructive font-semibold':'text-muted-foreground')}>{formatDate(task.dueDate,locale)}</td>
           </tr>)}</tbody>
         </table>
-      </div>}
+      </div>}</AnimatedState>
     {isPreview?<Link to={dest} className="text-primary hover:bg-muted/30 inline-flex items-center justify-center gap-2 border-t px-4 py-3 text-xs font-semibold hover:underline">
       {t('workDashboard.viewRemaining',{count:Math.max(0,total-(query.data?.items.length??0))})}<Arrow className="size-4"/>
     </Link>:!query.isError && total>0?<TablePagination page={filters.page} totalPages={Math.ceil(total/filters.pageSize)} pageSize={filters.pageSize} totalRows={total}
@@ -134,4 +136,5 @@ function WorkSelect({label,value,values,onChange,text,kind}:{label:string;value:
     <SelectContent>{values.map(option=><SelectItem key={option} value={option}>{optionLabel(option)}</SelectItem>)}</SelectContent>
   </Select>
 }
+
 

@@ -9,6 +9,7 @@ function useCollaborationMutation<T>(fn:(input:T)=>Promise<unknown>){
       client.invalidateQueries({queryKey:root}),
       client.invalidateQueries({queryKey:['expected-finishes']}),
       client.invalidateQueries({queryKey:['tasks']}),
+      client.invalidateQueries({queryKey:['oversight','tasks']}),
       client.invalidateQueries({queryKey:['calendar']}),
       client.invalidateQueries({queryKey:['general-assignments']}),
       client.invalidateQueries({queryKey:['assigned-action-items']}),
@@ -35,6 +36,7 @@ export function useCollaborativeAssignments(taskId:number|null,enabled:boolean){
   const removeFile=useCollaborationMutation((id:string)=>collaborativeApi.removeFile(id))
   return {query,team,childTeam,proxy,note,editNote,deleteNote,complete,upload,removeFile}
 }
+
 
 
 

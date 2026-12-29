@@ -23,12 +23,12 @@ export const CommandInput = forwardRef<
   HTMLInputElement,
   ComponentProps<typeof CommandPrimitive.Input>
 >(({ className, ...props }, ref) => (
-  <div className="flex items-center border-b px-3" data-cmdk-input-wrapper="">
-    <Search aria-hidden="true" className="text-muted-foreground me-2 size-4 shrink-0" />
+  <div className="flex items-center gap-2 border-b px-3" data-cmdk-input-wrapper="">
+    <Search aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
     <CommandPrimitive.Input
       ref={ref}
       className={cn(
-        'placeholder:text-muted-foreground flex h-11 w-full bg-transparent py-3 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50',
+        'placeholder:text-muted-foreground flex h-10 min-w-0 w-full bg-transparent py-2 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ export const CommandList = forwardRef<HTMLDivElement, ComponentProps<typeof Comm
   ({ className, ...props }, ref) => (
     <CommandPrimitive.List
       ref={ref}
-      className={cn('max-h-72 overflow-x-hidden overflow-y-auto p-1', className)}
+      className={cn('max-h-64 overflow-x-hidden overflow-y-auto overscroll-contain p-1.5', className)}
       {...props}
     />
   ),
@@ -65,7 +65,7 @@ export const CommandItem = forwardRef<HTMLDivElement, ComponentProps<typeof Comm
     <CommandPrimitive.Item
       ref={ref}
       className={cn(
-        'data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground relative flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50',
+        'data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground relative flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50',
         className,
       )}
       {...props}
@@ -85,3 +85,4 @@ export const CommandLoading = forwardRef<
   />
 ))
 CommandLoading.displayName = 'CommandLoading'
+

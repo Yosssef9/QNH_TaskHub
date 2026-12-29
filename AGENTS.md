@@ -161,6 +161,15 @@ Task priorities:
 
 `OVERDUE` is calculated when an unfinished, non-cancelled task has passed its due date; it is not stored as a workflow status.
 
+### Task Oversight Groups (migration 076)
+
+- Explicit administrator-managed group membership is the only additional oversight relationship. Each member has one inbound permission per group: `READ_ONLY` or `EDIT`. A member sees the normal, non-deleted tasks assigned to another employee by fellow active group members; self-only/unassigned work, KPI tasks and Meeting Action Items stay outside this scope. Membership is not transitive.
+- Determine the effective permission from current shared-group membership (EDIT wins across multiple groups); group removal, membership removal or inactive TaskHub access removes that relationship. No automatic sharing of lists, task groups, private tags, discussions, KPIs, meetings, procurement or other modules.
+- Preserve original task owner and executor identities. EDIT allows administrative task fields, non-completion workflow status, subtask management and assignment management subject to existing assignment permission, but never grants another person's completion, evidence authorship, task delete/restore, or delegation rights. Independent owner, assignment, proxy and explicit-share grants remain authoritative.
+- Oversight list and direct task grants share a repository predicate. Collaborative and legacy work history/attachments are available for review, but private discussion scope authorization does not broaden. Group membership changes are audited atomically; no rows are seeded by migration.
+- Home separates personal and management workspace tabs. Management is available to active group members and users with the existing assign-others capability; the latter see only their own externally assigned tasks without group membership. Group and owner filters are SQL-scoped before pagination. The task owner is the responsible manager; assignment actor is shown separately when known and different. No cross-group grant is created by selecting a filter. Department and daily update summaries remain follow-up work.
+- Searchable selectors use literal matching rather than fuzzy internal IDs. Numeric employee-code input is exact, preserving leading zeros and normalizing Arabic/Persian digits; supplier/item/list codes retain their own semantics. Shared command/dropdown primitives handle visual consistency.
+
 ## 9. KPIs
 
 A KPI is a reusable private template. Operational KPI tasks and results belong to one KPI instance inside one Work Cycle.
@@ -432,3 +441,4 @@ If documentation and implementation conflict on privacy, security, ownership, or
 ## General task assignment email notifications (migration 049)
 
 General task and subtask notification emails reuse the existing notification/outbox worker, are independently preference-controlled, and recheck recipient assignment at queue/send time. Former assignees receive generic removal notices without task content. Intermediate subtask completion is in-app only. See `docs/GLOBAL_TASK_ASSIGNMENT_EMAILS.md`. Preserve existing meeting and private KPI boundaries.
+

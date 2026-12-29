@@ -230,6 +230,8 @@ export interface TaskDetails {
   createdBy?: {userId:number;userName:string;userCode:string|null}|null
   collaborationActive?: boolean
   sharedPermission?: "VIEW" | "EDIT"
+  oversightPermission?: "READ_ONLY" | "EDIT"
+  oversightOwnerUserId?: number
   task: PersonalTask
   actionItem: TaskActionItemContext | null
   generalAssignment?: GeneralAssignmentContext | null
@@ -239,6 +241,7 @@ export interface TaskDetails {
   activity: TaskActivity[]
   progress: { completed: number; total: number; percentage: number }
 }
+
 
 
 

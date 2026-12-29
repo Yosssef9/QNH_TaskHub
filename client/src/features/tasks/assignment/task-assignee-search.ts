@@ -1,11 +1,8 @@
-/** Match a user's name, employee code, or email with one case-insensitive query. */
+import { matchesSelectSearch } from '@/components/shared/select-search'
+
 export function matchesTaskAssigneeSearch(
   user: { userName: string; userCode: string; email?: string | null },
   search: string,
 ): boolean {
-  const normalized = search.trim().toLocaleLowerCase()
-  if (!normalized) return true
-  return [user.userName, user.userCode, user.email].some(
-    (field) => field?.toLocaleLowerCase().includes(normalized) ?? false,
-  )
+  return matchesSelectSearch({label:user.userName, employeeCode:user.userCode, description:user.email??'', value:user.userCode}, search)
 }

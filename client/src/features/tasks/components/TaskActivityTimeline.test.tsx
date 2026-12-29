@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@/test/setup'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/i18n'
@@ -75,4 +75,18 @@ describe('TaskActivityTimeline identity layout', () => {
     expect(within(actor).getByText('Youssef Ibrahim')).toBeInTheDocument()
     expect(within(actor).getByText('yossef@example.org')).toBeInTheDocument()
   })
+})
+
+
+it('filters by actor or event content and keeps full audit information in disclosure',async()=>{
+  await i18n.changeLanguage('en')
+  const {getByRole}=render(<TaskActivityTimeline activity={[assignment,{...assignment,id:2,actorName:'Other actor',activityType:'CREATED',eventData:null,createdAtUtc:'2026-10-15T06:30:00Z'}]} subtasks={[]}/>)
+  expect(screen.getAllByText('Audit details')).toHaveLength(2)
+  const search=getByRole('searchbox',{name:'Search activity'})
+  fireEvent.change(search,{target:{value:'Firewall'}})
+  expect(screen.getByText('Subtask: Firewall Review')).toBeInTheDocument()
+  await waitFor(()=>expect(screen.queryAllByText('Other actor')).toHaveLength(0))
+  expect(screen.getByText('yossef@example.org').closest('details')).not.toHaveAttribute('open')
+  fireEvent.click(screen.getByText('Audit details'))
+  expect(screen.getByText('yossef@example.org').closest('details')).toHaveAttribute('open')
 })

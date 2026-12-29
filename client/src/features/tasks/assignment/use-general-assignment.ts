@@ -36,6 +36,7 @@ function useAssignmentMutation<T>(fn: (arg: T) => Promise<unknown>) {
   return useMutation({mutationFn: fn, onSuccess: async () => {
     await Promise.all([
       client.invalidateQueries({queryKey: ['tasks']}),
+      client.invalidateQueries({queryKey:['oversight','tasks']}),
       client.invalidateQueries({queryKey: ['expected-finishes']}),
       client.invalidateQueries({queryKey: generalAssignmentsRoot}),
       client.invalidateQueries({queryKey: ['assigned-action-items']}),
@@ -55,4 +56,5 @@ export const useDeleteCompletionSummary = () => useAssignmentMutation(deleteComp
 
 
 export const useSetTaskProxy = () => useAssignmentMutation(setTaskProxy)
+
 

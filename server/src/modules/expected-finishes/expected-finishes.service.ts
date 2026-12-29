@@ -28,7 +28,7 @@ async function ensureAccess(actorId:number,taskId:number,transaction?:DatabaseTr
       FROM dbo.TM_tasks WHERE id=@taskId AND deleted_at_utc IS NULL;`);
   const task=rows.recordset[0];
   if(!task || task.kpiInstanceId!==null) throw missing();
-  return {ownerId:task.ownerUserId,cancelled:task.status==='CANCELLED',collaborative:Boolean(access.collaborationActive)};
+  return {ownerId:task.ownerUserId,cancelled:task.status==='CANCELLED',collaborative:Boolean(access.collaborationActive),oversight:Boolean(access.oversightPermission)};
 }
 
 /** Query current assignment membership, never a historical proxy or replaced assignee. */
@@ -80,7 +80,7 @@ export const expectedFinishesService={
     const isOwner=actorId===context.ownerId;
     const pool=await getDatabasePool();
     const data=await pool.request().input('taskId',sql.BigInt,taskId)
-      .input('actorId',sql.Int,actorId).input('ownerId',sql.Int,context.ownerId)
+      .input('actorId',sql.Int,actorId).input('ownerId',sql.Int,context.ownerId).input('oversight',sql.Bit,context.oversight)
       .query<RawEstimate>(`WITH current_members AS (${currentAssignmentsSql})
         SELECT estimate.id,member.taskId,member.subtaskId,member.assigneeUserId,
           COALESCE(person.USER_NAME,person.USER_CODE) AS userName,
@@ -96,11 +96,11 @@ export const expectedFinishesService={
           AND estimate.assignee_user_id=member.assigneeUserId
           AND (estimate.collaboration_assignment_id=member.collaborationAssignmentId
             OR estimate.collaboration_assignment_id IS NULL AND member.collaborationAssignmentId IS NULL)
-        WHERE (@actorId=@ownerId OR member.assigneeUserId=@actorId)
+        WHERE (@actorId=@ownerId OR @oversight=1 OR member.assigneeUserId=@actorId)
           AND member.assigneeUserId<>@ownerId
         ORDER BY member.subtaskId,member.assigneeUserId;`);
     const history=await pool.request().input('taskId',sql.BigInt,taskId)
-      .input('actorId',sql.Int,actorId).input('ownerId',sql.Int,context.ownerId)
+      .input('actorId',sql.Int,actorId).input('ownerId',sql.Int,context.ownerId).input('oversight',sql.Bit,context.oversight)
       .query<RawHistory>(`SELECT changes.id,estimate.subtask_id AS subtaskId,
         estimate.assignee_user_id AS assigneeUserId,
         COALESCE(person.USER_NAME,person.USER_CODE) AS userName,
@@ -110,7 +110,7 @@ export const expectedFinishesService={
         FROM dbo.TM_assignment_expected_finish_changes changes
         JOIN dbo.TM_assignment_expected_finishes estimate ON estimate.id=changes.estimate_id
         JOIN dbo.users person ON person.USER_ID=estimate.assignee_user_id
-        WHERE estimate.task_id=@taskId AND (@actorId=@ownerId OR
+        WHERE estimate.task_id=@taskId AND (@actorId=@ownerId OR @oversight=1 OR
           estimate.assignee_user_id=@actorId AND estimate.is_active=1 AND EXISTS (
             SELECT 1 FROM dbo.TM_tasks t
             LEFT JOIN dbo.TM_general_task_assignments g ON g.task_id=t.id
@@ -135,7 +135,7 @@ export const expectedFinishesService={
       assigneeUserId:Number(row.assigneeUserId),canEdit:Boolean(row.canEdit)})),
       history:history.recordset.map(row=>({...row,id:Number(row.id),
         subtaskId:row.subtaskId===null?null:Number(row.subtaskId),changedAtUtc:row.changedAtUtc.toISOString()})),
-      canViewAll:isOwner};
+      canViewAll:isOwner || context.oversight};
   },
   async update(actorId:number,scope:Scope,value:string|null) {
     if(!isValidExpectedFinishDate(value)) throw new AppError({statusCode:400,
@@ -195,3 +195,4 @@ export const expectedFinishesService={
     return this.view(actorId,scope.taskId);
   },
 };
+

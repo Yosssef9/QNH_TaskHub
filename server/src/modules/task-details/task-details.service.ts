@@ -90,9 +90,10 @@ export const taskDetailsService = {
     ]);
     const completed = subtasks.filter((item) => item.isCompleted).length;
     // An additional share must not erase rights already granted by a current assignment.
-    const externalShare = Boolean(resolved.sharedPermission && actorUserId !== resolved.ownerUserId &&
+    const oversight = Boolean(resolved.oversightPermission);
+    const externalShare = !oversight && Boolean(resolved.sharedPermission && actorUserId !== resolved.ownerUserId &&
       !(resolved.collaborationActive && resolved.capabilities.role === 'ASSIGNEE'));
-    const isRestricted = (!!resolved.generalAssignment || !!resolved.context || resolved.collaborationActive === true) &&
+    const isRestricted = !oversight && (!!resolved.generalAssignment || !!resolved.context || resolved.collaborationActive === true) &&
       actorUserId !== resolved.ownerUserId;
     const ownIds = isRestricted && !externalShare ? new Set(resolved.collaborationActive
       ? (resolved.capabilities.role==='ASSIGNEE' ? await collaborationRepository.visibleChildIds(taskId,actorUserId) : [])
@@ -101,7 +102,7 @@ export const taskDetailsService = {
     const activeCollaborativeAssignments = resolved.collaborationActive && isRestricted && resolved.capabilities.role==='ASSIGNEE'
       ? await collaborationRepository.activeAssignments(taskId) : [];
     const historicalScopes = directHistoricalScopes(actorUserId, activeCollaborativeAssignments);
-    const canReadHistorical = (authorId: number, subtaskId: number | null) => canReadHistoricalWork({
+    const canReadHistorical = (authorId: number, subtaskId: number | null) => oversight || canReadHistoricalWork({
       actorId:actorUserId, ownerId:resolved.ownerUserId, authorId, subtaskId,
       isAssignee:resolved.capabilities.role === 'ASSIGNEE', externalShare, scopes:historicalScopes,
     });
@@ -161,11 +162,12 @@ export const taskDetailsService = {
     return {
       task: {
         ...mappedTask,
-        ...(isRestricted || externalShare ? {listId:null,groupId:null} : {}),
+        ...(isRestricted || externalShare || oversight ? {listId:null,groupId:null} : {}),
+        ...(oversight && !resolved.sharedPermission && resolved.capabilities.role==='VIEWER' ? {tags:(mappedTask.tags??[]).filter(tag=>tag.scope==='SYSTEM')} : {}),
         isReadOnly: mappedTask.isReadOnly || !resolved.capabilities.canEditDetails,
         ...(resolved.collaborationActive && isRestricted || externalShare ? {completionSummary:null} : {}),
         // Authorized Meeting viewers may read parent context, not the team roster.
-        ...(resolved.capabilities.role === 'VIEWER' ? {teamRoster: []} : {}),
+        ...(resolved.capabilities.role === 'VIEWER' && !oversight ? {teamRoster: []} : {}),
       },
       createdBy,
       // Apply the same visibility as the legacy completion_summary field.
@@ -173,6 +175,7 @@ export const taskDetailsService = {
         !resolved.collaborationActive || canReadHistorical(entry.authorUserId, null)),
       collaborationActive: resolved.collaborationActive ?? false,
       ...(resolved.sharedPermission?{sharedPermission:resolved.sharedPermission}:{}),
+      ...(resolved.oversightPermission?{oversightPermission:resolved.oversightPermission,oversightOwnerUserId:resolved.ownerUserId}:{}),
       actionItem: resolved.context,
       generalAssignment: resolved.generalAssignment ?? null,
       taskProxies:currentProxies.filter(proxy=>
@@ -206,7 +209,7 @@ export const taskDetailsService = {
     const id = await withTransaction(async (transaction) => {
       const access = await resolveTaskAccess(actorUserId, taskId, false, transaction);
       if (!access) throw notFound();
-      if (access.sharedPermission || !access.capabilities.canManageSubtasks) {
+      if ((access.sharedPermission && access.oversightPermission!=='EDIT') || !access.capabilities.canManageSubtasks) {
         throw new AppError({
           statusCode: 403,
           code: "SUBTASK_MANAGEMENT_FORBIDDEN",
@@ -216,6 +219,8 @@ export const taskDetailsService = {
       ownerUserId = access.ownerUserId;
       const task = await tasksRepository.findOwnedForUpdate(transaction, ownerUserId, taskId);
       if (!task) throw notFound();
+      if (access.oversightPermission && !(await resolveTaskAccess(actorUserId,Number(task.id),false,transaction))?.capabilities.canManageSubtasks)
+        throw new AppError({statusCode:403,code:'SUBTASK_MANAGEMENT_FORBIDDEN',message:'Oversight access has changed.'});
       assertTaskWritable(task);
 
       const dueDate = input.dueDate ?? null;
@@ -224,6 +229,9 @@ export const taskDetailsService = {
       const priority = input.priority ?? mapTask(task).priority;
       const mode = input.assignmentMode ?? 'INHERIT';
       const selected = normalizeCollaborators(input.assigneeUserIds ?? []);
+      if (access.oversightPermission && (input.assigneeUserId===actorUserId || selected.includes(actorUserId))) {
+        throw new AppError({statusCode:403,code:'TASK_ASSIGNMENT_FORBIDDEN',message:'Oversight editors cannot assign work to themselves.'});
+      }
       if (access.collaborationActive) {
         if (input.assigneeUserId != null) throw new AppError({statusCode:400,
           code:'COLLABORATION_USE_TEAM',message:'Use the team picker for collaborative subtasks.'});
@@ -342,7 +350,7 @@ export const taskDetailsService = {
       const access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
       if (!access) throw subtaskNotFound();
       if (!access.capabilities.canManageSubtasks ||
-          (access.sharedPermission && ('assigneeUserId' in input || 'assigneeUserIds' in input || 'assignmentMode' in input))) {
+          (access.sharedPermission && access.oversightPermission!=='EDIT' && ('assigneeUserId' in input || 'assigneeUserIds' in input || 'assignmentMode' in input))) {
         throw new AppError({
           statusCode: 403,
           code: "SUBTASK_MANAGEMENT_FORBIDDEN",
@@ -356,6 +364,8 @@ export const taskDetailsService = {
         transaction, ownerUserId, Number(current.taskId),
       );
       if (!task) throw notFound();
+      if (access.oversightPermission && !(await resolveTaskAccess(actorUserId,Number(task.id),false,transaction))?.capabilities.canManageSubtasks)
+        throw new AppError({statusCode:403,code:'SUBTASK_MANAGEMENT_FORBIDDEN',message:'Oversight access has changed.'});
       assertTaskWritable(task);
 
       const dueDate = input.dueDate !== undefined
@@ -481,7 +491,7 @@ export const taskDetailsService = {
     return withTransaction(async (transaction) => {
       let access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
       if (!access) throw subtaskNotFound();
-      if (access.sharedPermission || !access.capabilities.canManageSubtasks) {
+      if ((access.sharedPermission && access.oversightPermission!=='EDIT') || !access.capabilities.canManageSubtasks) {
         throw new AppError({
           statusCode: 403,
           code: "SUBTASK_MANAGEMENT_FORBIDDEN",
@@ -494,7 +504,7 @@ export const taskDetailsService = {
       if (!task) throw notFound();
       const currentAccess = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
       if (!currentAccess || currentAccess.ownerUserId !== access.ownerUserId) throw subtaskNotFound();
-      if (currentAccess.sharedPermission || !currentAccess.capabilities.canManageSubtasks) throw new AppError({
+      if ((currentAccess.sharedPermission && currentAccess.oversightPermission!=='EDIT') || !currentAccess.capabilities.canManageSubtasks) throw new AppError({
         statusCode: 403, code: "SUBTASK_MANAGEMENT_FORBIDDEN",
         message: "You cannot create, edit, or delete subtasks for this Task.",
       });
@@ -545,7 +555,7 @@ export const taskDetailsService = {
     await withTransaction(async (transaction) => {
       const access = await resolveTaskAccess(actorUserId, taskId, false, transaction);
       if (!access) throw notFound();
-      if (access.sharedPermission || !access.capabilities.canManageSubtasks) {
+      if ((access.sharedPermission && access.oversightPermission!=='EDIT') || !access.capabilities.canManageSubtasks) {
         throw new AppError({
           statusCode: 403,
           code: "SUBTASK_MANAGEMENT_FORBIDDEN",
@@ -556,6 +566,8 @@ export const taskDetailsService = {
         transaction, access.ownerUserId, taskId,
       );
       if (!task) throw notFound();
+      if (access.oversightPermission && !(await resolveTaskAccess(actorUserId,taskId,false,transaction))?.capabilities.canManageSubtasks)
+        throw new AppError({statusCode:403,code:'SUBTASK_MANAGEMENT_FORBIDDEN',message:'Oversight access has changed.'});
       assertTaskWritable(task);
       const current = await taskDetailsRepository.listSubtasks(
         access.ownerUserId, taskId, transaction,
@@ -723,16 +735,16 @@ export const taskDetailsService = {
     if (!accessRow) throw attachmentNotFound();
     const resolved = await resolveTaskAccess(actorUserId, accessRow.taskId);
     if (!resolved) throw attachmentNotFound();
-    const shareOnly = Boolean(resolved.sharedPermission && actorUserId!==resolved.ownerUserId &&
+    const shareOnly = !resolved.oversightPermission && Boolean(resolved.sharedPermission && actorUserId!==resolved.ownerUserId &&
       !(resolved.collaborationActive && resolved.capabilities.role==='ASSIGNEE'));
     if (shareOnly && (accessRow.subtaskId !== null || accessRow.completionSummaryEntryId!=null)) throw attachmentNotFound();
-    if (!resolved.collaborationActive && (resolved.generalAssignment || resolved.context) && actorUserId !== resolved.ownerUserId &&
+    if (!resolved.oversightPermission && !resolved.collaborationActive && (resolved.generalAssignment || resolved.context) && actorUserId !== resolved.ownerUserId &&
       accessRow.subtaskId !== null &&
       (await generalTaskAssignmentsRepository.effectiveSubtaskAssignee(resolved.ownerUserId, accessRow.subtaskId)) !== actorUserId &&
       !(await taskProxiesRepository.isExecutor(accessRow.taskId,accessRow.subtaskId,actorUserId))) {
       throw attachmentNotFound();
     }
-    if (resolved.collaborationActive && actorUserId !== resolved.ownerUserId && (accessRow.subtaskId!==null || accessRow.completionSummaryEntryId!=null)) {
+    if (!resolved.oversightPermission && resolved.collaborationActive && actorUserId !== resolved.ownerUserId && (accessRow.subtaskId!==null || accessRow.completionSummaryEntryId!=null)) {
       const scopes = directHistoricalScopes(actorUserId, await collaborationRepository.activeAssignments(accessRow.taskId));
       if (!canReadHistoricalWork({actorId:actorUserId, ownerId:resolved.ownerUserId,
         authorId:accessRow.uploadedByUserId, subtaskId:accessRow.subtaskId,
@@ -820,6 +832,7 @@ export const taskDetailsService = {
     await removeStoredAttachment(record.storageKey);
   },
 };
+
 
 
 

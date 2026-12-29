@@ -1,3 +1,4 @@
+import { CollapseContent } from '@/components/shared/CollapseContent'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { move as moveSortable } from '@dnd-kit/helpers'
 import {
@@ -7,6 +8,11 @@ import {
   ChevronDown,
   Circle,
   Clock3,
+  Ellipsis,
+  FolderTree,
+  MessageSquareText,
+  ShieldCheck,
+  Trash2,
   Flag,
   Gauge,
   Paperclip,
@@ -21,6 +27,10 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
+import { AttachmentDeleteConfirmation } from './AttachmentDeleteConfirmation'
+import { EmployeeAvatar } from '@/components/shared/EmployeeAvatar'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useLists } from '@/features/lists/hooks/use-lists'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { AnimatedState, taskHubFadeMotion } from '@/components/shared/TaskHubMotion'
@@ -63,6 +73,7 @@ import {
 import { TASK_STATUSES } from '../types/task.types'
 import type { Subtask, TaskAttachment, TaskStatus, TaskCompletionSummaryEntry } from '../types/task.types'
 import { AttachmentPreviewDialog } from './AttachmentPreviewDialog'
+import { TaskEditorDialog } from './TaskEditorDialog'
 import { SubtaskEditorDialog } from './SubtaskEditorDialog'
 import { SubtaskWorkNotes } from './SubtaskWorkNotes'
 import { WorkUpdateComposer } from './WorkUpdateComposer'
@@ -97,6 +108,7 @@ const permittedTransitions: Record<TaskStatus, readonly TaskStatus[]> = {
 interface Props {
   taskId: number | null
   focusSubtaskId?: number | null
+  locationLabels?: readonly string[]
   onOpenChange: (open: boolean) => void
 }
 
@@ -232,7 +244,8 @@ function SortableSubtaskRow({
   onDeleteAttachment: (attachment: TaskAttachment) => void
 }) {
   const { i18n, t } = useTranslation()
-  const reduceMotion = useReducedMotion()
+  const [visited,setVisited]=useState(expanded)
+  if(expanded&&!visited)setVisited(true)
   const sortable = useTaskHubSortable({ id: item.id, index, disabled: dragDisabled })
   const dueDate = formatDate(item.dueDate, i18n.language)
 
@@ -250,7 +263,7 @@ function SortableSubtaskRow({
 
       <div
         className={cn(
-          'group bg-card hover:border-primary/20 rounded-xl border shadow-sm transition-[transform,border-color,background-color,box-shadow] duration-180 ease-out hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none',
+          'group bg-card hover:border-primary/20 rounded-lg border border-border/70 transition-colors duration-180 ease-out motion-reduce:transform-none motion-reduce:transition-none',
           item.isCompleted && 'bg-muted/30',
           sortable.isDragging && 'border-primary/35 ring-primary/15 scale-[1.01] shadow-xl ring-1',
           sortable.isDropTarget &&
@@ -262,12 +275,12 @@ function SortableSubtaskRow({
             'border-primary/40 bg-primary/[0.06] ring-primary/20 ring-2',
         )}
       >
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-1.5 px-2 py-2 sm:flex-nowrap">
           <SortableDragHandle
             handleRef={sortable.handleRef}
             label={t('common.dragToReorder', { name: item.title })}
             disabled={dragDisabled}
-            className="self-start sm:self-center"
+            className="self-center"
           />
 
           <Tooltip>
@@ -277,7 +290,7 @@ function SortableSubtaskRow({
                 disabled={!canComplete}
                 onClick={onToggle}
                 aria-label={t('tasks.details.toggleSubtask')}
-                className="text-muted-foreground hover:bg-success/10 hover:text-success focus-visible:ring-ring grid size-9 shrink-0 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                className="text-muted-foreground hover:bg-success/10 hover:text-success focus-visible:ring-ring grid size-8 shrink-0 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {item.isCompleted ? (
                   <Check className="text-success size-5 rounded-full border p-0.5" />
@@ -294,10 +307,10 @@ function SortableSubtaskRow({
               aria-label={t(expanded ? 'tasks.details.hideSubtask' : 'tasks.details.showSubtask')}
               className={cn('flex w-full items-center gap-2 text-start font-medium',
                 item.isCompleted && 'text-muted-foreground line-through')}>
-              <ChevronDown className={cn('size-4 shrink-0 transition-transform', expanded && 'rotate-180')} />
-              <span className="min-w-0 break-words">{item.title}</span>
+              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{item.title}</span>
+              <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', expanded && 'rotate-180')} />
             </button>
-            <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-3 text-xs">
+            <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-2 text-xs">
               {dueDate && !expanded ? (
                 <span className="inline-flex items-center gap-1">
                   <CalendarDays className="size-3.5" />
@@ -305,6 +318,7 @@ function SortableSubtaskRow({
                 </span>
               ) : null}
               <TaskPriorityIndicator priority={item.priority} />
+              {(item.workNoteEntries?.length??0)>0 && <span className="inline-flex items-center gap-1"><MessageSquareText className="size-3.5" aria-label={t('tasks.assignment.workNotes')}/>{item.workNoteEntries?.length}</span>}
               {attachments.length > 0 ? (
                 <span className="inline-flex items-center gap-1">
                   <Paperclip className="size-3.5" />
@@ -312,30 +326,24 @@ function SortableSubtaskRow({
                 </span>
               ) : null}
             </div>
-            {expanded && showExpectedFinish ? (
-              <div className="mt-2 space-y-1">
-                <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
-                  <CalendarDays className="size-3.5" />
-                  {t('expectedFinish.ownerDueDate')}:
-                  <span className="text-foreground font-medium">{dueDate ?? t('tasks.details.notSet')}</span>
-                </div>
-                <ExpectedFinishInline taskId={taskId} subtaskId={item.id} compact />
-              </div>
-            ) : null}
-            {expanded && item.description && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{item.description}</p>}
           </div>
 
+        </div>
+
+        <CollapseContent open={expanded}>
+        {(visited||expanded) && <div>
+          {(discussionAvailable||canEditMetadata||canManage||canUpload) && <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-t border-border/60">
           <DiscussionShortcut available={discussionAvailable}
             unread={discussionUnread} onOpen={onDiscussion} />
           {canEditMetadata || canManage || canUpload ? (
-            <div className="flex items-center gap-1 self-end opacity-75 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 sm:self-center">
+            <div className="flex items-center gap-1 ms-auto flex-wrap">
               {canUpload ? <Tooltip>
                 <TooltipTrigger asChild>
                   <label
                     role="button"
                     tabIndex={0}
                     aria-label={t('tasks.details.attachToSubtask')}
-                    className="text-info hover:bg-info/10 focus-visible:ring-ring grid size-9 cursor-pointer place-items-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                    className="text-info hover:bg-info/10 focus-visible:ring-ring grid size-8 cursor-pointer place-items-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault()
@@ -365,7 +373,7 @@ function SortableSubtaskRow({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="text-primary hover:bg-primary/10 hover:text-primary size-9"
+                    className="text-primary hover:bg-primary/10 hover:text-primary size-8"
                     onClick={onEdit}
                     aria-label={t('tasks.details.editSubtask')}
                   >
@@ -380,37 +388,44 @@ function SortableSubtaskRow({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive size-9"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive size-8"
                     onClick={onDelete}
                     aria-label={t('tasks.details.deleteSubtask')}
                   >
-                    <span className="text-base leading-none">×</span>
+                    <Trash2 className="size-4"/>
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>{t('tasks.details.deleteSubtask')}</TooltipContent>
               </Tooltip> : null}
             </div>
           ) : null}
-        </div>
-
-        <AnimatePresence initial={false}>
-        {expanded ? <motion.div className="overflow-hidden"
-          initial={reduceMotion ? false : {height:0,opacity:0}}
-          animate={{height:'auto',opacity:1}} exit={reduceMotion ? {} : {height:0,opacity:0}}
-          transition={{duration:reduceMotion ? 0 : 0.22,ease:[0.22,1,0.36,1]}}>
-        {canAssign ? <div className="border-border/80 bg-muted/25 border-t px-4 py-3 space-y-1.5">
+          </div>}
+          {(showExpectedFinish||item.description) && <div className="px-3 pb-2 text-sm">
+            {showExpectedFinish ? (
+              <div className="mt-2 space-y-1">
+                <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
+                  <CalendarDays className="size-3.5" />
+                  {t('expectedFinish.ownerDueDate')}:
+                  <span className="text-foreground font-medium">{dueDate ?? t('tasks.details.notSet')}</span>
+                </div>
+                <ExpectedFinishInline taskId={taskId} subtaskId={item.id} compact />
+              </div>
+            ) : null}
+            {item.description && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{item.description}</p>}
+          </div>}
+        {canAssign ? <div className="border-border/60 border-t px-3 py-2 space-y-1.5">
           <label className="text-muted-foreground text-xs font-semibold">{t('tasks.assignment.assignSubtask')}</label>
           <TaskAssigneePicker value={item.assigneeUserId ?? null} onChange={onAssign}
             inherit disabled={assigneePending} meetingId={meetingId}
             excludedUserIds={excludedAssigneeIds} />
         </div> : null}
-        {proxyControl ? <div className="border-t px-4 py-3">{proxyControl}</div> : null}
+        {proxyControl ? <div className="border-t px-3 py-2">{proxyControl}</div> : null}
         <SubtaskWorkNotes key={item.id} item={item} actions={{ actorId, canAdd: canEditNotes,
           pending: notesPending, onAdd: onSaveNotes, onEdit: onEditNote, onDelete: onDeleteNote }}
           renderAttachments={id=><TaskAttachmentList compact attachments={attachments.filter(file=>file.subtaskWorkNoteEntryId===id)} readOnly={false}
             canDelete={canDeleteAttachment} onOpen={onOpenAttachment} onDownload={onDownloadAttachment} onDelete={onDeleteAttachment} />} />
         {unlinkedWorkFiles(attachments,new Set((item.workNoteEntries??[]).map(entry=>entry.id)),file=>file.subtaskWorkNoteEntryId).length > 0 ? (
-          <div className="border-border/80 bg-muted/25 border-t px-4 py-3 sm:ps-[6.75rem]">
+          <div className="border-border/60 border-t px-3 py-2">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
               <Paperclip className="text-muted-foreground size-3.5" />
               <span>{t('tasks.workspace.generalAttachments')}</span>
@@ -426,16 +441,17 @@ function SortableSubtaskRow({
             />
           </div>
         ) : null}
-        </motion.div> : null}
-        </AnimatePresence>
+        </div>}
+        </CollapseContent>
       </div>
     </motion.li>
   )
 }
 
-export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange }: Props) {
+export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, locationLabels, onOpenChange }: Props) {
   const [shareOpen,setShareOpen]=useState(false)
-  const [legacyTab,setLegacyTab]=useState<'overview'|'discussion'>('overview')
+  const reduceMotion=useReducedMotion()
+  const [legacyTab,setLegacyTab]=useState<'overview'|'discussion'|'activity'>('overview')
   const [discussionSubtaskId,setDiscussionSubtaskId]=useState<number|null>(null)
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -453,11 +469,14 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
   const saveSummary = useSaveCompletionSummary()
   const editSummary = useEditCompletionSummary()
   const deleteSummary = useDeleteCompletionSummary()
+  const [oversightEditOpen,setOversightEditOpen]=useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [subtaskEditorOpen, setSubtaskEditorOpen] = useState(false)
   const [subtaskEditorSession, setSubtaskEditorSession] = useState(0)
   const [editingSubtask, setEditingSubtask] = useState<Subtask | null>(null)
+  const [attachmentToDelete,setAttachmentToDelete]=useState<TaskAttachment|null>(null)
+  const [headerActionsOpen,setHeaderActionsOpen]=useState(false)
   const [previewAttachment, setPreviewAttachment] = useState<TaskAttachment | null>(null)
   const [orderedSubtasks, setOrderedSubtasks] = useState<Subtask[]>([])
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<number[]>([])
@@ -467,10 +486,13 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
   const query = useTaskDetails(taskId)
   const discussionCounts=useQuery({queryKey:['discussions',taskId,'scopes'],
     queryFn:()=>discussionApi.scopes(taskId!),
-    enabled:taskId!==null && query.data?.task.kpiInstanceId===null,
+    enabled:taskId!==null && query.data?.task.kpiInstanceId===null && (!query.data?.oversightPermission || query.data.capabilities.role==='ASSIGNEE'),
     refetchInterval:30000})
   const unreadDiscussions=discussionCounts.data?.reduce((total,scope)=>total+scope.unread,0)??0
   useEffect(()=>{
+    setOversightEditOpen(false)
+    setAttachmentToDelete(null)
+    setHeaderActionsOpen(false)
     setExpandedSubtaskIds([])
     setDiscussionSubtaskId(null)
     if(taskId!==null) setLegacyTab(new URLSearchParams(window.location.search).get('discussion')==='1'?'discussion':'overview')
@@ -478,6 +500,8 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
   const groupQuery=useTaskGroups(query.data?.capabilities.role==='OWNER' &&
     query.data.task.kpiInstanceId===null && query.data.task.meetingActionItem===null
       ? query.data.task.listId : null)
+  // Only use the existing owner-authorized lists and group queries for breadcrumbs.
+  const listsQuery=useLists(query.data?.capabilities.role==='OWNER' && query.data.task.listId!==null)
   const groupActions=useTaskGroupActions()
   const [groupDraft,setGroupDraft]=useState<{taskId:number;groupId:number|null}|null>(null)
   const completeMutation = useCompleteSubtask()
@@ -510,6 +534,10 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
 
   const capabilities = query.data?.capabilities
   const collaborationActive = Boolean(query.data?.collaborationActive)
+  const oversight = query.data?.oversightPermission
+  const oversightEdit = oversight==='EDIT'
+  const canEditOversightMetadata = Boolean(oversight && capabilities?.canEditDetails)
+  const canDiscuss = !oversight || capabilities?.role==='ASSIGNEE'
   const isMeetingViewer = capabilities?.role === 'VIEWER' && !capabilities.canEditDetails
   // isReadOnly on shared task projections protects metadata edits; use specific
   // server capabilities for executor operations instead of disabling all controls.
@@ -518,7 +546,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
   const supportsSubtaskAssignment = !collaborationActive && Boolean(query.data && (isGeneralTask || query.data.actionItem))
   const isOwner = capabilities?.role === 'OWNER'
   const mainAssigneeId = query.data?.generalAssignment?.assigneeUserId ?? null
-  const ownerId = query.data?.generalAssignment?.ownerUserId ?? query.data?.actionItem?.organizerUserId ?? actorId
+  const ownerId = query.data?.oversightOwnerUserId ?? query.data?.generalAssignment?.ownerUserId ?? query.data?.actionItem?.organizerUserId ?? actorId
   const effectiveMainAssignee = query.data?.actionItem?.assigneeUserId ?? mainAssigneeId ?? ownerId
   const mainAssigneeLookup = useEligibleTaskUser(mainAssigneeId)
   const canEditSummary = !collaborationActive && !readOnly && Boolean(
@@ -527,7 +555,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
         (query.data.proxyGrant?.subtaskId===null && actorId===query.data.proxyGrant.proxyUserId) : capabilities?.role === 'OWNER' 
   )
   const canManageSubtasks = !readOnly && (capabilities?.canManageSubtasks ?? true)
-  const canCreateSubtasks = canManageSubtasks && !query.data?.sharedPermission
+  const canCreateSubtasks = canManageSubtasks && (!query.data?.sharedPermission || oversightEdit)
   const canCompleteSubtasks = !collaborationActive && !readOnly && (capabilities?.canCompleteSubtasks ?? true)
   const canUploadAttachments = (!collaborationActive || isOwner || query.data?.sharedPermission==='EDIT') && !readOnly && (capabilities?.canUploadAttachments ?? true)
   const canDeleteAttachment = (item: TaskAttachment) => {
@@ -618,24 +646,43 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
   }
 
   function removeAttachment(item: TaskAttachment) {
-    if (!canDeleteAttachment(item)) return
-    deleteAttachmentMutation.mutate(item.id, {
-      onSuccess: () => toast.success(t('tasks.details.attachmentRemoved')),
+    if (!canDeleteAttachment(item) || deleteAttachmentMutation.isPending) return
+    setAttachmentToDelete(item)
+  }
+  function confirmAttachmentRemoval() {
+    const current=query.data?.attachments.find(file=>file.id===attachmentToDelete?.id)
+    if (!current || !canDeleteAttachment(current) || deleteAttachmentMutation.isPending) return
+    deleteAttachmentMutation.mutate(current.id, {
+      onSuccess: () => { setAttachmentToDelete(null); toast.success(t('tasks.details.attachmentRemoved')) },
       onError: () => toast.error(t('tasks.details.errors.attachment')),
     })
   }
 
   const taskInfoData = query.data
+  const locationPath = useMemo(()=>{
+    if(query.data?.capabilities.role!=='OWNER' || query.data.task.listId===null) return locationLabels??[]
+    const list=listsQuery.data?.find(item=>item.id===query.data?.task.listId)
+    const byId=new Map(groupQuery.data?.groups.map(group=>[group.id,group])??[])
+    const names:string[]=[]
+    const seen=new Set<number>()
+    let id=query.data.task.groupId??null
+    while(id!==null&&!seen.has(id)){
+      const group=byId.get(id)
+      if(!group||group.listId!==query.data.task.listId)break
+      seen.add(id);names.unshift(group.name);id=group.parentGroupId
+    }
+    return list||names.length ? [...(list?[list.name]:[]),...names] : locationLabels??[]
+  },[query.data,listsQuery.data,groupQuery.data,locationLabels])
   const taskInformationCard = taskInfoData ? (
-                    <Card>
-                      <CardHeader className="pb-3">
-                        <CardTitle>{t('tasks.details.taskInformation')}</CardTitle>
+                    <Card className="shadow-none">
+                      <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2">
+                        <CardTitle className="text-sm font-semibold">{t('tasks.details.taskInformation')}</CardTitle>
                       </CardHeader>
-                      <CardContent className="space-y-1">
+                      <CardContent className="space-y-1 px-3 pb-3 sm:px-4 sm:pb-4">
                         {taskInfoData.createdBy ? <InfoRow
                           icon={UserRound}
                           label={t('tasks.details.createdBy')}
-                          value={<span>{taskInfoData.createdBy.userName}{taskInfoData.createdBy.userCode ? ` (${taskInfoData.createdBy.userCode})` : ''}</span>}
+                          value={<span className="flex items-center gap-1.5"><EmployeeAvatar name={taskInfoData.createdBy.userName} className="size-6"/><bdi title={taskInfoData.createdBy.userCode??undefined}>{taskInfoData.createdBy.userName}</bdi></span>}
                         /> : null}
                         <InfoRow
                           icon={Flag}
@@ -656,7 +703,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                               <SelectContent>{TASK_STATUSES.filter(value => (
                                 (value === taskInfoData.task.status || permittedTransitions[taskInfoData.task.status].includes(value)) && (
                                 value === 'DONE' ? capabilities?.canCompleteTask :
-                                value === 'CANCELLED' ? (capabilities?.role === 'OWNER' && capabilities.canChangeNonCompletionStatus) :
+                                value === 'CANCELLED' ? ((capabilities?.role === 'OWNER' || oversightEdit) && capabilities?.canChangeNonCompletionStatus) :
                                 capabilities?.canChangeNonCompletionStatus)
                               )).map(value => <SelectItem key={value} value={value}>
                                 <TaskStatusIndicator status={value} />
@@ -665,7 +712,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                           ) : <TaskStatusIndicator status={taskInfoData.task.status} pill />}
                         />
                         {isGeneralTask && !collaborationActive ? <InfoRow icon={UserRound} label={t('tasks.assignment.assignTo')} value={
-                          isOwner && !readOnly ? <TaskAssigneePicker value={mainAssigneeId} disabled={assignMain.isPending}
+                          (isOwner || oversightEdit) && !readOnly ? <TaskAssigneePicker value={mainAssigneeId} disabled={assignMain.isPending} excludedUserIds={oversightEdit&&actorId!==null?[actorId]:[]}
                             onChange={value => assignMain.mutate({taskId:taskInfoData.task.id, assigneeUserId:value}, {
                               onSuccess: () => toast.success(t('tasks.assignment.assignmentSaved')),
                               onError: error => toast.error(toApiClientError(error).code === 'TASK_ASSIGN_OTHERS_REQUIRED'
@@ -747,7 +794,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
 
   return (
     <Dialog open={taskId !== null} onOpenChange={onOpenChange}>
-      <DialogContent variant="page" closeLabel={t('common.close')}>
+      <DialogContent variant="page" className="[&>button:last-child]:z-20" closeLabel={t('common.close')}>
         <AnimatedState stateKey={drawerState}>
           {query.isPending ? (
             <div className="mx-auto w-[94vw] max-w-[90rem] px-5 py-12 sm:px-8 lg:px-10">
@@ -759,10 +806,14 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
             </div>
           ) : (
             query.data && (
-              <div className="mx-auto min-h-full w-[94vw] max-w-[90rem] px-4 py-5 sm:px-7 sm:py-7 lg:px-10 lg:py-8">
-                <header className="bg-card border-border/80 mb-5 rounded-2xl border p-4 shadow-sm sm:p-5">
-                  <div className="pe-10">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="mx-auto min-h-full w-full max-w-[90rem] px-3 pb-5 sm:px-6 lg:px-8">
+                <header className={cn("relative z-10 mb-3 border-b bg-background py-3 sm:py-3.5",query.data.task.title.length<=180&&"md:sticky md:top-0")}>
+                  <div className="pe-12">
+                    {locationPath.length>0 && <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><FolderTree className="size-3.5 shrink-0"/><span className="truncate" title={locationPath.join(' › ')}>{locationPath.join(' › ')}</span></div>}
+                    <DialogTitle className="min-w-0 whitespace-normal [overflow-wrap:anywhere] text-lg font-bold tracking-tight sm:text-xl">
+                      {query.data.task.title}
+                    </DialogTitle>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <span
                         className={cn(
                           'rounded-full px-2.5 py-1 font-semibold',
@@ -781,7 +832,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                         <Flag className="size-3.5" />
                         {t(`tasks.priorities.${query.data.task.priority}`)}
                       </span>
-                      {collaborationActive && query.data.task.dueDate ? (
+                      {query.data.task.dueDate ? (
                         <span className="bg-muted text-muted-foreground inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium">
                           <CalendarDays className="size-3.5" />
                           {formatDate(query.data.task.dueDate, i18n.language)}
@@ -795,14 +846,9 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                       ) : null}
                     </div>
 
-                    <DialogTitle className="mt-3 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] text-xl font-bold tracking-tight sm:text-2xl">
-                      {query.data.task.title}
-                    </DialogTitle>
-                    <DialogDescription className="text-muted-foreground mt-2 max-w-4xl whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-6">
-                      {query.data.task.description || t('tasks.details.noDescription')}
-                    </DialogDescription>
+
                     {query.data.task.kpiInstanceId === null ? <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <TaskTags tags={query.data.task.tags ?? []}/>
+                      {oversight && <span title={t('oversight.scopeDescription')} className="inline-flex items-center gap-1 rounded-md bg-primary/8 px-2 py-1 text-xs font-medium text-primary"><ShieldCheck className="size-3.5"/>{t('oversight.tasks')} · {t(oversightEdit?'oversight.edit':'oversight.readOnly')}</span>}
                       {query.data.actionItem && isOwner && capabilities?.canEditDetails && !readOnly && query.data.task.listId !== null ? (
                         <Button type="button" size="sm" variant="outline"
                           onClick={() => {
@@ -814,19 +860,26 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                           <Pencil className="size-4" />{t('tasks.editTitle')}
                         </Button>
                       ) : null}
-                      {capabilities?.role==='OWNER'?<Button type="button" size="sm" variant="outline" onClick={()=>setShareOpen(true)}>
-                        <Share2 className="size-4"/>{t('taskSharing.share')}
-                      </Button>:null}
-                      {capabilities?.canEditDetails ? <Button variant="outline" size="sm" type="button"
-                        onClick={()=>{setTagDraft(query.data?.task.tags?.map(x=>x.id)??[]);setTagEditorOpen(true)}}>{t('tags.editTaskTags')}</Button>:null}
+                      {canEditOversightMetadata && <Button variant="outline" size="sm" onClick={()=>setOversightEditOpen(true)}><Pencil className="size-4"/>{t('tasks.editTitle')}</Button>}
+                      {(capabilities?.role==='OWNER'||(capabilities?.canEditDetails&&!oversight)) && <Popover open={headerActionsOpen} onOpenChange={setHeaderActionsOpen}>
+                        <PopoverTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={t('tasks.workspace.moreActions')}><Ellipsis className="size-4"/></Button></PopoverTrigger>
+                        <PopoverContent align="end" className="w-56 space-y-1 p-1.5">
+                          {capabilities?.role==='OWNER' && <Button className="w-full justify-start" variant="ghost" size="sm" onClick={()=>{setHeaderActionsOpen(false);setShareOpen(true)}}><Share2 className="size-4"/>{t('taskSharing.share')}</Button>}
+                          {capabilities?.canEditDetails&&!oversight&&<Button className="w-full justify-start" variant="ghost" size="sm" onClick={()=>{setHeaderActionsOpen(false);setTagDraft(query.data?.task.tags?.map(x=>x.id)??[]);setTagEditorOpen(true)}}>{t('tags.editTaskTags')}</Button>}
+                        </PopoverContent>
+                      </Popover>}
                     </div>:null}
-                    {query.data.task.kpiInstanceId === null && (query.data.task.teamRoster?.length || query.data.task.teamTask) ? (
-                      <TaskTeamIndicator summary={query.data.task} compact className="mt-3" />
-                    ) : null}
                   </div>
                 </header>
+                {query.data.task.kpiInstanceId===null && ((query.data.task.tags?.length??0)>0 || query.data.task.teamRoster?.length || query.data.task.teamTask) ? <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <TaskTags tags={query.data.task.tags??[]}/>
+                  {(query.data.task.teamRoster?.length || query.data.task.teamTask) ? <TaskTeamIndicator summary={query.data.task} compact/>:null}
+                </div>:null}
+                <DialogDescription className={cn('mb-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-muted-foreground',!query.data.task.description&&'sr-only')}>
+                  {query.data.task.description || t('tasks.details.noDescription')}
+                </DialogDescription>
 
-                {isMeetingViewer ? (
+                {oversight ? null : isMeetingViewer ? (
                   <div className="border-primary/20 bg-primary/5 mb-5 rounded-xl border p-4 text-sm">
                     <p className="font-semibold">{t('tasks.actionItem.readOnly')}</p>
                     <p className="text-muted-foreground mt-1 leading-6">
@@ -870,7 +923,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                 ) : null}
 
                 {query.data.task.kpiInstanceId === null &&
-                  (isOwner || (collaborationActive && capabilities?.role === 'ASSIGNEE')) ? (
+                  (isOwner || (collaborationActive && (capabilities?.role === 'ASSIGNEE' || oversight)) || oversightEdit) ? (
                   <CollaborativeAssignmentsPanel
                     key={query.data.task.id}
                     taskId={query.data.task.id}
@@ -882,6 +935,8 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                       priority: item.priority, dueDate: item.dueDate, isCompleted: item.isCompleted,
                     }))}
                     enabled={collaborationActive}
+                    {...(oversight?{oversight}: {})}
+                    allowDiscussion={canDiscuss}
                     focusSubtaskId={focusSubtaskId}
                     canManageSubtasks={canManageSubtasks}
                     onAddSubtask={() => {
@@ -919,7 +974,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                         canDelete={canDeleteAttachment} onOpen={setPreviewAttachment}
                         onDownload={item => void download(item)} onDelete={removeAttachment} /> : null
                     }}
-                    discussionContent={<TaskDiscussions taskId={query.data.task.id} actorId={actorId} initialSubtaskId={focusSubtaskId} />}
+                    discussionContent={canDiscuss?<TaskDiscussions taskId={query.data.task.id} actorId={actorId} initialSubtaskId={focusSubtaskId} />:undefined}
                     discussionUnread={unreadDiscussions}
                     taskInformationContent={taskInformationCard}
                     expectedFinishContent={childId => <ExpectedFinishInline
@@ -947,19 +1002,23 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                   />
                 ) : null}
 
-                {(!collaborationActive || (!isOwner && capabilities?.role !== 'ASSIGNEE')) && <>
-                  {query.data.task.kpiInstanceId===null && <div className="mb-4">
+                {(!collaborationActive || (!isOwner && capabilities?.role !== 'ASSIGNEE' && !oversight)) && <>
+                  <div className="mb-3">
                     <TaskDetailsNavigation tabs={[
                       { id: 'overview' as const, label: t('tasks.workspace.overview') },
-                      { id: 'discussion' as const, label: `${t('discussions.title')}${unreadDiscussions>0?` (${unreadDiscussions})`:''}` },
-                    ]} active={legacyTab} onChange={setLegacyTab} />
-                  </div>}
-                  {legacyTab==='discussion'&&query.data.task.kpiInstanceId===null && <TaskDiscussions taskId={query.data.task.id} actorId={actorId} initialSubtaskId={discussionSubtaskId??focusSubtaskId} />}
-                  <div key={query.data.task.id} hidden={legacyTab==='discussion'&&query.data.task.kpiInstanceId===null}>
+                      ...(canDiscuss&&query.data.task.kpiInstanceId===null ? [{ id: 'discussion' as const, label: `${t('discussions.title')}${unreadDiscussions>0?` (${unreadDiscussions})`:''}` }] : []),
+                      { id: 'activity' as const, label: t('tasks.details.activity') },
+                    ]} active={legacyTab==='discussion'&&(!canDiscuss||query.data.task.kpiInstanceId!==null)?'overview':legacyTab} onChange={setLegacyTab} />
+                  </div>
+                  <AnimatePresence initial={false} mode="wait">
+                    {canDiscuss&&legacyTab==='discussion'&&query.data.task.kpiInstanceId===null && <motion.div key="discussion" initial={reduceMotion?false:{opacity:0,y:4}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-3}} transition={{duration:reduceMotion?0:0.16}}><TaskDiscussions taskId={query.data.task.id} actorId={actorId} initialSubtaskId={discussionSubtaskId??focusSubtaskId}/></motion.div>}
+                    {legacyTab==='activity' && <motion.div key="activity" initial={reduceMotion?false:{opacity:0,y:4}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-3}} transition={{duration:reduceMotion?0:0.16}}><TaskActivityTimeline activity={query.data.activity} subtasks={query.data.subtasks}/></motion.div>}
+                  </AnimatePresence>
+                  <CollapseContent key={query.data.task.id} open={legacyTab==='overview'||(legacyTab==='discussion'&&(!canDiscuss||query.data.task.kpiInstanceId!==null))}>
                   <TaskDetailsOverview work={<>
-                    {(canEditSummary || query.data.task.completionSummary || query.data.completionSummaryEntries.length > 0) ? <Card>
-                      <CardHeader className="pb-3"><CardTitle>{t('tasks.assignment.completionSummary')}</CardTitle></CardHeader>
-                      <CardContent>
+                    {(canEditSummary || query.data.task.completionSummary || query.data.completionSummaryEntries.length > 0) ? <Card className="shadow-none">
+                      <CardHeader className="p-3 pb-2 sm:p-4 sm:pb-2"><CardTitle className="text-sm font-semibold">{t('tasks.assignment.completionSummary')}</CardTitle></CardHeader>
+                      <CardContent className="px-3 pb-3 sm:px-4 sm:pb-4">
                         <CompletionSummaryHistory key={`summary-${query.data.task.id}`}
                           legacy={query.data.task.completionSummary ?? null}
                           entries={query.data.completionSummaryEntries} actorId={actorId} canAdd={canEditSummary}
@@ -978,14 +1037,10 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                           })} />
                       </CardContent>
                     </Card> : null}
-                    {isGeneralTask && !collaborationActive && mainAssigneeId!==null ?
-                      <TaskProxyControl taskId={query.data.task.id} principalUserId={mainAssigneeId}
-                        actorUserId={actorId} ownerUserId={ownerId}
-                        grant={query.data.taskProxies?.find(g=>g.subtaskId===null)??null}/>:null}
-                    {(displayedSubtasks.length > 0 || canCreateSubtasks) && <Card>
-                      <CardHeader className="flex-row flex-wrap items-center justify-between gap-4 pb-3">
+                    {(displayedSubtasks.length > 0 || canCreateSubtasks) && <Card className="shadow-none">
+                      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
                         <div>
-                          <CardTitle>{t('tasks.details.subtasks')}</CardTitle>
+                          <CardTitle className="text-sm font-semibold">{t('tasks.details.subtasks')}</CardTitle>
                           <p className="text-muted-foreground mt-1 text-xs">
                             {t('tasks.details.subtaskCount', { count: query.data.subtasks.length })}
                           </p>
@@ -1013,8 +1068,8 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                         </Button>
                         </div>
                       </CardHeader>
-                      <CardContent>
-                        <div className="bg-muted/45 mb-4 rounded-xl border p-4">
+                      <CardContent className="px-3 pb-3 sm:px-4 sm:pb-4">
+                        <div className="mb-3 rounded-md bg-muted/35 px-3 py-2">
                           <div className="mb-2 flex items-center justify-between gap-3 text-sm">
                             <span className="font-medium">{t('tasks.details.progress')}</span>
                             <span className="font-bold tabular-nums">
@@ -1097,10 +1152,10 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                                       (actorId === (item.assigneeUserId ?? effectiveMainAssignee) || canProxyWorkOnSubtask(item))}
                                     canManage={canCreateSubtasks}
                                     canEditMetadata={canManageSubtasks}
-                                    canAssign={supportsSubtaskAssignment && isOwner && canManageSubtasks}
+                                    canAssign={supportsSubtaskAssignment && (isOwner || oversightEdit) && canManageSubtasks}
                                     meetingId={query.data.actionItem?.meetingId ?? null}
                                     excludedAssigneeIds={!query.data.actionItem && mainAssigneeId !== null &&
-                                      mainAssigneeId !== ownerId && ownerId !== null ? [ownerId] : []}
+                                      mainAssigneeId !== ownerId && ownerId !== null ? [ownerId,...(oversightEdit&&actorId!==null?[actorId]:[])] : oversightEdit&&actorId!==null?[actorId]:[]}
                                     assigneePending={assignChild.isPending}
                                     notesPending={saveNotes.isPending || editNote.isPending || deleteNote.isPending}
                                     actorId={actorId}
@@ -1157,13 +1212,11 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                       </CardContent>
                     </Card>}
 
-                    <Card>
-                      <CardHeader className="flex-row flex-wrap items-center justify-between gap-4 pb-3">
+                    <Card className="shadow-none">
+                      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
                         <div>
-                          <CardTitle>{t('tasks.workspace.generalAttachments')}</CardTitle>
-                          <p className="text-muted-foreground mt-1 text-xs">
-                            {t('tasks.workspace.generalAttachmentsHint')}
-                          </p>
+                          <CardTitle className="text-sm font-semibold">{t('tasks.workspace.generalAttachments')}</CardTitle>
+
                         </div>
                         <>
                           <input
@@ -1188,7 +1241,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                           </Button>
                         </>
                       </CardHeader>
-                      <CardContent>
+                      <CardContent className="px-3 pb-3 sm:px-4 sm:pb-4">
                         <TaskAttachmentList
                           attachments={unlinkedWorkFiles(taskAttachments,new Set(query.data.completionSummaryEntries.map(entry=>entry.id)),file=>file.completionSummaryEntryId)}
                           emptyLabel={t('tasks.details.noTaskFiles')}
@@ -1202,14 +1255,22 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
                     </Card>
                   </>} sidebar={<>
                     {taskInformationCard}
-                    <TaskActivityTimeline activity={query.data.activity} subtasks={query.data.subtasks} />
+                    {isGeneralTask && !collaborationActive && mainAssigneeId!==null ?
+                      <TaskProxyControl taskId={query.data.task.id} principalUserId={mainAssigneeId}
+                        actorUserId={actorId} ownerUserId={ownerId}
+                        grant={query.data.taskProxies?.find(g=>g.subtaskId===null)??null}/>:null}
                   </>} />
-                  </div></>}
+                  </CollapseContent></>}
               </div>
             )
           )}
         </AnimatedState>
       </DialogContent>
+
+      <AttachmentDeleteConfirmation name={taskId===null?null:attachmentToDelete?.originalFileName??null}
+        pending={deleteAttachmentMutation.isPending}
+        allowed={Boolean(query.data?.attachments.some(file=>file.id===attachmentToDelete?.id && canDeleteAttachment(file)))}
+        onCancel={()=>setAttachmentToDelete(null)} onConfirm={confirmAttachmentRemoval}/>
 
       <AttachmentPreviewDialog
         key={previewAttachment?.id ?? 'closed'}
@@ -1261,8 +1322,11 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
         </DialogContent>
       </Dialog>
 
+      {canEditOversightMetadata && query.data && oversightEditOpen && <TaskEditorDialog
+        open={oversightEditOpen} onOpenChange={setOversightEditOpen} task={query.data.task}
+        lists={[]} oversightEdit onSaved={()=>{void query.refetch()}}/>}
       {taskId && shareOpen ? <ShareTaskDialog taskId={taskId} open onOpenChange={setShareOpen}/> : null}
-      {taskId && canCreateSubtasks ? (
+      {taskId && canManageSubtasks ? (
         <SubtaskEditorDialog
           key={subtaskEditorSession}
           open={subtaskEditorOpen}
@@ -1275,7 +1339,7 @@ export function TaskDetailsDrawer({ taskId, focusSubtaskId = null, onOpenChange 
           generalAssignmentEnabled={supportsSubtaskAssignment}
           meetingId={query.data?.actionItem?.meetingId ?? null}
           excludedAssigneeIds={!query.data?.actionItem && mainAssigneeId !== null &&
-            mainAssigneeId !== ownerId && ownerId !== null ? [ownerId] : []}
+            mainAssigneeId !== ownerId && ownerId !== null ? [ownerId,...(oversightEdit&&actorId!==null?[actorId]:[])] : oversightEdit&&actorId!==null?[actorId]:[]}
         />
       ) : null}
     </Dialog>
@@ -1292,8 +1356,8 @@ function InfoRow({
   value: ReactNode
 }) {
   return (
-    <div className="flex items-start gap-3 border-b py-3 last:border-b-0">
-      <span className="bg-muted text-muted-foreground grid size-8 shrink-0 place-items-center rounded-lg">
+    <div className="flex items-start gap-2 py-1.5">
+      <span className="text-muted-foreground grid size-6 shrink-0 place-items-center">
         <Icon className="size-4" />
       </span>
       <div className="min-w-0 flex-1">
@@ -1303,6 +1367,7 @@ function InfoRow({
     </div>
   )
 }
+
 
 
 

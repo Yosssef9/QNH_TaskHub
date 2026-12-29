@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
+import { LayoutGrid, MessageSquareText, History, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/components/ui/button'
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs'
 
 /** One navigation style; only authorized, relevant secondary views are supplied. */
 export function TaskDetailsNavigation<T extends string>({ tabs, active, onChange, actions }: {
@@ -10,11 +11,13 @@ export function TaskDetailsNavigation<T extends string>({ tabs, active, onChange
   actions?: ReactNode
 }) {
   const { t } = useTranslation()
-  return <div className="bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2">
-    <div role="group" aria-label={t('tasks.workspace.navigation')} className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
-      {tabs.map(tab => <Button key={tab.id} type="button" size="sm" variant={active === tab.id ? 'default' : 'ghost'}
-        aria-pressed={active === tab.id} onClick={() => onChange(tab.id)}>{tab.label}</Button>)}
-    </div>
+  return <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+    <SegmentedTabs label={t('tasks.workspace.navigation')} value={active} onChange={onChange}
+      options={tabs.map(tab=>{
+        const Icon=tab.id==='activity'?History:tab.id==='discussion'?MessageSquareText:tab.id==='team'?UsersRound:LayoutGrid
+        return {value:tab.id,label:<><Icon className="size-3.5" aria-hidden="true"/>{tab.label}</>}
+      })}/>
     {actions}
   </div>
 }
+

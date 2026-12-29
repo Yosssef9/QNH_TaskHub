@@ -23,6 +23,7 @@ export interface DatePickerProps {
   maxDate?: string | undefined
 
   className?: string
+  compact?: boolean
 }
 
 export function DatePicker({
@@ -37,6 +38,7 @@ export function DatePicker({
   minDate,
   maxDate,
   className,
+  compact = false,
 }: DatePickerProps) {
   const { i18n } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -134,7 +136,7 @@ export function DatePicker({
               direction,
 
               '& .MuiPickersInputBase-root': {
-                minHeight: 48,
+                minHeight: compact ? 40 : 48,
 
                 borderRadius: 'var(--radius)',
 
@@ -271,6 +273,7 @@ export function DatePicker({
     </div>
   )
 }
+
 
 
 

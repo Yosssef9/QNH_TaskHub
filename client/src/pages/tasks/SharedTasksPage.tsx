@@ -1,3 +1,7 @@
+import { AnimatedState } from '@/components/shared/TaskHubMotion'
+import { AnimatedFetching } from '@/components/shared/TaskHubMotion'
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs'
+import { taskSurfaceClick } from '@/components/shared/task-surface'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Loader2, Pencil, Share2, UsersRound } from 'lucide-react'
@@ -64,7 +68,7 @@ export function SharedTasksPage() {
   const filters = { tab, page, pageSize, search, ...(personId !== null ? { personId } : {}),
     permission, status, priority, taskType, due, sortBy, sortDirection,
     ...(tagIds.length ? { tagIds: tagIds.join(',') } : {}), tagMatch }
-  const query = useQuery({ queryKey: ['task-shares', 'list', filters], queryFn: () => listSharedTasks(filters) })
+  const query = useQuery({ queryKey: ['task-shares', 'list', filters], queryFn: () => listSharedTasks(filters), placeholderData:(previous,former)=>(former?.queryKey[2] as typeof filters|undefined)?.tab===tab ? previous : undefined })
   const peopleQuery = useQuery({ queryKey: ['task-shares', 'people', tab], queryFn: () => listSharePeople(tab) })
   const discussionIds = (query.data?.items ?? []).map(task => task.taskId).slice(0, 75)
   const discussionIdsKey = discussionIds.join(',')
@@ -213,13 +217,7 @@ export function SharedTasksPage() {
         <Share2 className="text-primary size-6"/>{t('taskSharing.title')}</h1>
         <p className="text-muted-foreground text-sm">{t('taskSharing.people')}</p>
       </header>
-      <div role="tablist" aria-label={t('taskSharing.title')} className="flex flex-wrap gap-2 border-b pb-3">
-        {(['with','by'] as const).map(value =>
-          <Button key={value} type="button" role="tab" aria-selected={tab === value}
-            variant={tab === value ? 'default' : 'outline'} onClick={() => changeTab(value)}>
-            {t(value === 'with' ? 'taskSharing.received' : 'taskSharing.sent')}
-          </Button>)}
-      </div>
+      <SegmentedTabs label={t('taskSharing.title')} value={tab} onChange={changeTab} options={(['with','by'] as const).map(value=>({value,label:t(value==='with'?'taskSharing.received':'taskSharing.sent')}))}/>
       <TaskCollectionToolbar
         searchValue={search} onSearchChange={next => resetPageAnd(() => setSearch(next))}
         searchAriaLabel={t('taskSharing.search')} searchPlaceholder={t('taskSharing.search')}
@@ -242,7 +240,7 @@ export function SharedTasksPage() {
         ascendingLabel={t('tasks.toolbar.ascending')} descendingLabel={t('tasks.toolbar.descending')}
         activeFilters={chips} activeFiltersLabel={t('tasks.toolbar.active')}
       />
-      {query.isPending ? <div className="flex justify-center py-16"><Loader2 className="size-7 animate-spin"/></div>
+      <AnimatedState stateKey={tab+'-'+(query.isPending?'loading':query.isError?'error':groups.length?'content':'empty')}><AnimatedFetching busy={query.isPlaceholderData}>{query.isPending ? <div className="flex justify-center py-16"><Loader2 className="size-7 animate-spin"/></div>
         : query.isError ? <div className="text-destructive rounded-xl border p-6">{t('taskSharing.error')}{' '}
           <Button variant="outline" onClick={() => void query.refetch()}>{t('common.retry')}</Button></div>
         : groups.length === 0 ? <p className="text-muted-foreground rounded-xl border p-8 text-center">{t('taskSharing.empty')}</p>
@@ -255,7 +253,7 @@ export function SharedTasksPage() {
               <span className="truncate">{groupLabel(firstTask)}</span><span className="bg-border h-px flex-1"/>
             </div> : null}
             {tasks.map(task => <article key={task.taskId} role="button" tabIndex={0}
-              onClick={() => setDetailsId(task.taskId)}
+              onClick={taskSurfaceClick(()=>setDetailsId(task.taskId))}
               onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                 event.preventDefault(); setDetailsId(task.taskId)
               } }}
@@ -289,7 +287,7 @@ export function SharedTasksPage() {
             </article>)}
           </section>
           })}
-        </div>}
+        </div>}</AnimatedFetching></AnimatedState>
       <TablePagination page={page} totalPages={Math.ceil(total / pageSize)} pageSize={pageSize}
         startRow={total ? (page - 1) * pageSize + 1 : 0} endRow={Math.min(total, page * pageSize)}
         totalRows={total} pageSizes={[20,50]} onPageChange={setPage}
@@ -304,4 +302,5 @@ export function SharedTasksPage() {
     </div>
   )
 }
+
 

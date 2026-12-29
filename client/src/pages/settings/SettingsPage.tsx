@@ -1,3 +1,4 @@
+import { AnimatedState } from '@/components/shared/TaskHubMotion'
 import { Clock3, FileText, Mail, Tags } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -39,7 +40,7 @@ export function SettingsPage() {
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
-        <main className="min-w-0">
+        <main className="min-w-0"><AnimatedState stateKey={activeTab}>
           {activeTab === 'general' ? (
             <TimeFormatSettingsPanel />
           ) : activeTab === 'tags' ? (
@@ -57,7 +58,7 @@ export function SettingsPage() {
               hasActiveEmail={Boolean(emailQuery.data.activeEmail)}
             />
           ) : null}
-        </main>
+        </AnimatedState></main>
 
         <aside className="order-first xl:order-last">
           <div className="bg-card sticky top-20 z-20 rounded-xl border p-2 shadow-sm supports-[backdrop-filter]:bg-card/95 supports-[backdrop-filter]:backdrop-blur">
@@ -149,5 +150,6 @@ function SettingsTabButton({
     </button>
   )
 }
+
 
 

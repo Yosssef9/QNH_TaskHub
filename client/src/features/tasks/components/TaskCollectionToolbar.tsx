@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
+import { CollapseContent } from '@/components/shared/CollapseContent'
 import { SearchInput } from '@/components/shared/SearchInput'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -274,7 +275,7 @@ export function TaskCollectionToolbar({
           </div>
         </div>
 
-        {activeFilters.length > 0 ? (
+        <CollapseContent open={activeFilters.length > 0}>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
             {activeFiltersLabel ? (
               <span className="text-muted-foreground me-1 text-xs font-medium">
@@ -288,7 +289,7 @@ export function TaskCollectionToolbar({
               {clearFiltersLabel}
             </Button>
           </div>
-        ) : null}
+        </CollapseContent>
       </div>
 
       {!isDesktopFilters ? (
@@ -325,3 +326,4 @@ export function TaskCollectionToolbar({
     </>
   )
 }
+

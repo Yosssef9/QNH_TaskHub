@@ -1,3 +1,4 @@
+import { taskSurfaceClick } from '@/components/shared/task-surface'
 import type { ReactNode } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -26,7 +27,7 @@ export function TaskTreeTaskCard({ task, selection, discussion, menu, onOpen }: 
   const fullDate = date ? new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(date) : t('tasks.dueFilters.NO_DATE')
   const shortDate = date ? new Intl.DateTimeFormat(locale, { year: '2-digit', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(date) : null
   const hasTeam = Boolean(task.teamRoster?.length || task.teamMemberCount)
-  return <div className="task-tree-task-row">
+  return <div className="task-tree-task-row task-surface" onClick={taskSurfaceClick(onOpen)}>
     <div className="task-tree-task-select">{selection}</div>
     <button type="button" onClick={onOpen} className="task-tree-task-open focus-visible:ring-ring rounded text-start focus-visible:ring-2 focus-visible:outline-none" title={task.title}>
       <span className={cn('task-tree-task-title', task.status === 'DONE' && 'text-muted-foreground')}>{task.title}</span>
@@ -52,3 +53,4 @@ export function TaskTreeTaskCard({ task, selection, discussion, menu, onOpen }: 
     </div>
   </div>
 }
+

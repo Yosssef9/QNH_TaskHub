@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
-import type { ThHTMLAttributes } from 'react'
+import type { ReactNode, ThHTMLAttributes } from 'react'
 
 import type { SortDirection } from '@/hooks/use-sort-state'
 import { cn } from '@/lib/cn'
@@ -13,6 +13,7 @@ export interface SortableHeaderProps<TColumn extends string> extends Omit<
   sortColumn: TColumn | null
   sortDirection: SortDirection
   onSort: (column: TColumn) => void
+  accessory?: ReactNode
   tone?: 'default' | 'soft-primary'
 }
 
@@ -24,6 +25,7 @@ export function SortableHeader<TColumn extends string>({
   onSort,
   className,
   tone = 'default',
+  accessory,
   ...props
 }: SortableHeaderProps<TColumn>) {
   const active = sortColumn === column
@@ -40,7 +42,7 @@ export function SortableHeader<TColumn extends string>({
       )}
       {...props}
     >
-      <button
+      <div className="flex items-center gap-1.5">{accessory}<button
         type="button"
         className={cn(
           'focus-visible:ring-ring inline-flex w-full items-center justify-between gap-2 rounded-md outline-none focus-visible:ring-2',
@@ -64,7 +66,8 @@ export function SortableHeader<TColumn extends string>({
             className={cn('size-3.5', primaryTone && 'text-muted-foreground/55')}
           />
         )}
-      </button>
+      </button></div>
     </th>
   )
 }
+

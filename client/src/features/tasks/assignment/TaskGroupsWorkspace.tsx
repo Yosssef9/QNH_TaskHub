@@ -1,3 +1,4 @@
+import { taskSurfaceClick } from '@/components/shared/task-surface'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -265,7 +266,7 @@ export function GroupTasks({ listId, groupId, filters, onOpenTask, onOpenDiscuss
             </span>}
           </div>
           const title = <div className={cn('truncate text-sm font-medium', task.status === 'DONE' && 'text-muted-foreground')}>{task.title}</div>
-          return <div key={task.id} className="hover:bg-muted/30 group/task flex min-w-0 items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-3">
+          return <div key={task.id} onClick={taskSurfaceClick(()=>onOpenTask(task.id))} className="task-surface hover:bg-muted/30 group/task flex min-w-0 items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-3">
             {selection}
             <button type="button" onClick={() => onOpenTask(task.id)} className={openClass}>{title}{metadata}</button>
             {discussion}{menu}
@@ -645,5 +646,6 @@ export function TaskGroupsWorkspace({ listId, layout = 'GROUPED', listName, filt
       }} />
   </section>
 }
+
 
 

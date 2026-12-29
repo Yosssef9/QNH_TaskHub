@@ -197,6 +197,7 @@ function participantOption(participant: MeetingParticipant): SearchableSelectOpt
     value: participant.userId,
     label: participant.userName,
     description: participant.userCode,
+    employeeCode: participant.userCode,
   }
 }
 
@@ -1509,6 +1510,7 @@ export function MeetingEditorDialog({
     </>
   )
 }
+
 
 
 

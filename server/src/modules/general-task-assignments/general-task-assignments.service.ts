@@ -83,13 +83,13 @@ export const generalTaskAssignmentsService = {
   async assignMain(actorUserId: number, taskId: number, assigneeUserId: number | null) {
     await withTransaction(async transaction => {
       const access = await resolveTaskAccess(actorUserId, taskId, false, transaction);
-      if (!access || access.ownerUserId !== actorUserId || access.context) throw denied();
+      if (!access || (access.ownerUserId !== actorUserId && access.oversightPermission!=='EDIT') || access.context) throw denied();
       if (await collaborationRepository.active(taskId,transaction)) throw new AppError({statusCode:409,
         code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative team instead.'});
-      const task = await tasksRepository.findOwnedForUpdate(transaction, actorUserId, taskId);
+      const task = await tasksRepository.findOwnedForUpdate(transaction, access.ownerUserId, taskId);
       if (!task) throw missing();
       const currentAccess = await resolveTaskAccess(actorUserId, taskId, false, transaction);
-      if (!currentAccess || currentAccess.ownerUserId !== actorUserId || currentAccess.context) throw denied();
+      if (!currentAccess || (currentAccess.ownerUserId !== actorUserId && currentAccess.oversightPermission!=='EDIT') || currentAccess.context) throw denied();
       if (currentAccess.collaborationActive) throw new AppError({statusCode:409,
         code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative team instead.'});
       assertTaskWritable(task);
@@ -97,9 +97,10 @@ export const generalTaskAssignmentsService = {
       if (assigneeUserId !== null) await validateAssignee(assigneeUserId, transaction);
       const prior = await repo.findContext(taskId, transaction);
       if (prior?.assigneeUserId === assigneeUserId) return;
+      if (currentAccess.oversightPermission && assigneeUserId===actorUserId) throw denied();
       await assertMayAssignOthers(actorUserId, [prior?.assigneeUserId, assigneeUserId], transaction);
-      if (assigneeUserId !== null && assigneeUserId !== actorUserId &&
-          await repo.ownerHasExplicitSubtaskAssignment(taskId, actorUserId, transaction)) {
+      if (assigneeUserId !== null && assigneeUserId !== access.ownerUserId &&
+          await repo.ownerHasExplicitSubtaskAssignment(taskId, access.ownerUserId, transaction)) {
         throw new AppError({statusCode:409,code:"SUBTASK_OWNER_OVERRIDE_EXISTS",
           message:"Remove existing creator self-assignments from subtasks before assigning the main task to another user."});
       }
@@ -122,8 +123,8 @@ export const generalTaskAssignmentsService = {
             AND (estimate.subtask_id IS NULL OR EXISTS (
               SELECT 1 FROM dbo.TM_subtasks s WHERE s.id=estimate.subtask_id
                 AND s.assignee_user_id IS NULL));`);
-      await repo.ensureRelation(transaction, taskId, actorUserId, actorUserId, assigneeUserId, true);
-      await tasksRepository.addActivity(transaction, actorUserId, taskId, "GENERAL_TASK_ASSIGNED",
+      await repo.ensureRelation(transaction, taskId, access.ownerUserId, actorUserId, assigneeUserId, true);
+      await tasksRepository.addActivity(transaction, access.ownerUserId, taskId, "GENERAL_TASK_ASSIGNED",
         { previousAssigneeUserId: prior?.assigneeUserId ?? null, assigneeUserId }, actorUserId);
       await notifyRemovedAssignment(transaction, actorUserId,
         prior?.assigneeUserId ?? null, taskId, null);
@@ -140,13 +141,13 @@ export const generalTaskAssignmentsService = {
     if (!link) throw missing();
     await withTransaction(async transaction => {
       let access = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
-      if (!access || access.ownerUserId !== actorUserId) throw denied();
+      if (!access || (access.ownerUserId !== actorUserId && access.oversightPermission!=='EDIT')) throw denied();
       if (await collaborationRepository.active(link.taskId,transaction)) throw new AppError({statusCode:409,
         code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative subtask team instead.'});
-      const task = await tasksRepository.findOwnedForUpdate(transaction, actorUserId, link.taskId);
+      const task = await tasksRepository.findOwnedForUpdate(transaction, access.ownerUserId, link.taskId);
       if (!task) throw missing();
       const currentAccess = await resolveTaskAccess(actorUserId, link.taskId, false, transaction);
-      if (!currentAccess || currentAccess.ownerUserId !== actorUserId) throw denied();
+      if (!currentAccess || (currentAccess.ownerUserId !== actorUserId && currentAccess.oversightPermission!=='EDIT')) throw denied();
       if (currentAccess.collaborationActive) throw new AppError({statusCode:409,
         code:'COLLABORATION_USE_TEAM',message:'Manage the collaborative team instead.'});
       access = currentAccess;
@@ -161,22 +162,23 @@ export const generalTaskAssignmentsService = {
           }
         } else await validateAssignee(assigneeUserId, transaction);
       }
-      if (!access.context && assigneeUserId === actorUserId &&
+      if (access.oversightPermission && assigneeUserId===actorUserId && await repo.effectiveSubtaskAssignee(access.ownerUserId,subtaskId,transaction)!==actorUserId) throw denied();
+      if (!access.context && assigneeUserId === access.ownerUserId &&
           access.generalAssignment?.assigneeUserId != null &&
-          access.generalAssignment.assigneeUserId !== actorUserId) {
+          access.generalAssignment.assigneeUserId !== access.ownerUserId) {
         throw creatorSelfAssignmentError();
       }
-      const subtask = await taskDetailsRepository.findSubtask(actorUserId, subtaskId, transaction);
+      const subtask = await taskDetailsRepository.findSubtask(access.ownerUserId, subtaskId, transaction);
       if (!subtask) throw missing();
-      const former = await repo.effectiveSubtaskAssignee(actorUserId, subtaskId, transaction);
+      const former = await repo.effectiveSubtaskAssignee(access.ownerUserId, subtaskId, transaction);
       if (!access.context) await assertMayAssignOthers(actorUserId, [former, assigneeUserId], transaction);
-      if (!access.context) await repo.ensureRelation(transaction, link.taskId, actorUserId, actorUserId, null);
+      if (!access.context) await repo.ensureRelation(transaction, link.taskId, access.ownerUserId, actorUserId, null);
       if (nextAssigneeWillChange(former,assigneeUserId,access.generalAssignment?.assigneeUserId??null,access.ownerUserId))
         await taskProxiesRepository.revoke(transaction,link.taskId,subtaskId,actorUserId);
-      await repo.setSubtaskAssignee(transaction, actorUserId, subtaskId, assigneeUserId);
-      await tasksRepository.addActivity(transaction, actorUserId, link.taskId,
+      await repo.setSubtaskAssignee(transaction, access.ownerUserId, subtaskId, assigneeUserId);
+      await tasksRepository.addActivity(transaction, access.ownerUserId, link.taskId,
         "GENERAL_SUBTASK_ASSIGNED", {subtaskId, subtaskTitle:subtask.title, assigneeUserId}, actorUserId);
-      const next = await repo.effectiveSubtaskAssignee(actorUserId, subtaskId, transaction);
+      const next = await repo.effectiveSubtaskAssignee(access.ownerUserId, subtaskId, transaction);
       if (next !== former) {
         await transaction.request().input('taskId',sql.BigInt,link.taskId)
           .input('subtaskId',sql.BigInt,subtaskId).input('former',sql.Int,former)
@@ -358,6 +360,7 @@ export const generalTaskAssignmentsService = {
     return {taskId};
   },
 };
+
 
 
 

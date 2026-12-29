@@ -1,3 +1,4 @@
+import { AnimatedState } from '@/components/shared/TaskHubMotion'
 import {
   ArrowLeft,
   CalendarClock,
@@ -908,7 +909,7 @@ export function MeetingDetailsPage() {
       <div
         role="tablist"
         aria-label={t('meetings.workspace.detailsTabsLabel')}
-        className="border-border flex w-full justify-center gap-1 overflow-x-auto border-b"
+        className="border-border flex w-full gap-1 overflow-x-auto border-b"
       >
         {([
           ['OVERVIEW', LayoutGrid, t('meetings.workspace.tabs.overview')],
@@ -924,7 +925,7 @@ export function MeetingDetailsPage() {
             role="tab"
             aria-selected={activeTab === tab}
             className={cn(
-              'relative flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm font-semibold outline-none transition-colors',
+              'relative flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap px-3 text-xs font-semibold outline-none transition-colors',
               'after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors',
               'focus-visible:bg-muted/60',
               activeTab === tab
@@ -939,6 +940,7 @@ export function MeetingDetailsPage() {
         ))}
       </div>
 
+      <AnimatedState stateKey={activeTab}>
       {activeTab === 'OVERVIEW' ? (
         <div role="tabpanel" className="space-y-4">
           <div className="grid gap-4 xl:grid-cols-2">
@@ -1447,6 +1449,8 @@ export function MeetingDetailsPage() {
         </div>
       ) : null}
 
+      </AnimatedState>
+
       {organizerScheduleOpen ? (
         <MeetingRescheduleDialog detail={detail} open onOpenChange={setOrganizerScheduleOpen} />
       ) : null}
@@ -1629,6 +1633,7 @@ export function MeetingDetailsPage() {
     </div>
   )
 }
+
 
 
 

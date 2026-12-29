@@ -39,7 +39,9 @@ export function ContractAccessManager() {
   const granteeOptions = useMemo<SearchableSelectOption[]>(
     () => users.map((user) => ({
       value: user.userId,
-      label: `${user.userName} · ${user.userCode}`,
+      label: user.userName,
+      description: user.userCode,
+      employeeCode: user.userCode,
     })),
     [users],
   )
@@ -270,4 +272,5 @@ function PermissionSwitch({
     </div>
   )
 }
+
 

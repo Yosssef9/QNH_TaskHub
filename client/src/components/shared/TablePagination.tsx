@@ -12,7 +12,7 @@ export interface TablePaginationProps {
   endRow: number
   totalRows: number
   onPageChange: (page: number) => void
-  onPageSizeChange: (pageSize: number) => void
+  onPageSizeChange?: (pageSize: number) => void
   pageSizes?: readonly number[]
   className?: string
 }
@@ -53,10 +53,10 @@ export function TablePagination({
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground me-1 text-xs font-medium">
+        {pageSizes.length>0&&onPageSizeChange&&<span className="text-muted-foreground me-1 text-xs font-medium">
           {t('pagination.rowsPerPage')}
-        </span>
-        {pageSizes.map((size) => (
+        </span>}
+        {onPageSizeChange&&pageSizes.map((size) => (
           <Button
             key={size}
             size="sm"
@@ -95,3 +95,4 @@ export function TablePagination({
     </nav>
   )
 }
+

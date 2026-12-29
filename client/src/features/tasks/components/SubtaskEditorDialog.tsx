@@ -152,7 +152,7 @@ export function SubtaskEditorDialog({
                   <span className="text-muted-foreground text-xs">{t('tasks.workspace.customHelp')}</span></span>
               </label>
               {assignmentMode === 'CUSTOM' && <div className="space-y-2">
-                <TaskAssigneeMultiPicker value={assigneeUserIds} onChange={setAssigneeUserIds} meetingId={meetingId} disabled={pending} />
+                <TaskAssigneeMultiPicker value={assigneeUserIds} onChange={setAssigneeUserIds} meetingId={meetingId} disabled={pending} excludedUserIds={excludedAssigneeIds} />
                 <p className={customTeamIsEmpty ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}>
                   {customTeamIsEmpty ? t('tasks.details.subtaskTeamRequired') : t('tasks.workspace.selectedCount', { count: assigneeUserIds.length })}
                 </p>
@@ -179,5 +179,6 @@ export function SubtaskEditorDialog({
     </Dialog>
   )
 }
+
 
 

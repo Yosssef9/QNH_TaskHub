@@ -139,7 +139,7 @@ export function useItemTransactions(itemId: number | null, query: ItemTransactio
     queryKey: [...itemsQueryKey, 'transactions', itemId, query],
     queryFn: () => getItemTransactions(itemId as number, query),
     enabled: itemId !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, former) => itemId !== null && former?.queryKey[2] === itemId ? previous : undefined,
     retry: false,
   })
 }
@@ -164,7 +164,7 @@ export function useItemSupplierComparison(itemId: number | null, query: ItemSupp
     queryKey: [...itemsQueryKey, 'supplier-comparison', itemId, query],
     queryFn: () => getItemSupplierComparison(itemId as number, query),
     enabled: itemId !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, former) => itemId !== null && former?.queryKey[2] === itemId ? previous : undefined,
     retry: false,
   })
 }
@@ -206,5 +206,6 @@ export function itemInputFromItem(item: Item): ItemInput {
     isAsset: item.isAsset,
   }
 }
+
 
 

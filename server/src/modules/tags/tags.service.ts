@@ -25,7 +25,10 @@ async function hasTaskAccess(userId:number,tagId:number) {
     SELECT tt.task_id AS taskId FROM dbo.TM_task_tags tt
     JOIN dbo.TM_tasks task ON task.id=tt.task_id AND task.deleted_at_utc IS NULL
     WHERE tt.tag_id=@tagId ORDER BY tt.task_id DESC`);
-  for (const task of tasks.recordset) if (await resolveTaskAccess(userId,Number(task.taskId))) return true;
+  for (const task of tasks.recordset) {
+    const access=await resolveTaskAccess(userId,Number(task.taskId));
+    if (access && (!access.oversightPermission || access.sharedPermission || access.capabilities.role!=='VIEWER')) return true;
+  }
   return false;
 }
 
@@ -140,7 +143,7 @@ export const tagsService = {
     return withTransaction(async tx=>{
       const access=await resolveTaskAccess(actor,taskId,false,tx);
       if (!access) throw fail('TASK_NOT_FOUND',404);
-      if (!access.capabilities.canEditDetails) throw fail('TASK_TAG_EDIT_FORBIDDEN',403);
+      if (!access.capabilities.canEditDetails || (access.oversightPermission && access.sharedPermission!=='EDIT')) throw fail('TASK_TAG_EDIT_FORBIDDEN',403);
       const task=await tasksRepository.findOwnedForUpdate(tx,access.ownerUserId,taskId);
       if(!task || task.kpiInstanceId!==null) throw fail('TASK_TAG_EDIT_FORBIDDEN',403);
       const before=await tx.request().input('id',sql.BigInt,taskId).query<{tagId:number}>(
@@ -151,3 +154,4 @@ export const tagsService = {
     });
   },
 };
+

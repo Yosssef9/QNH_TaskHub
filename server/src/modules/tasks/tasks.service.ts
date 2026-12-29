@@ -106,8 +106,9 @@ export const tasksService = {
     const task = await loadTask(access.ownerUserId, taskId);
     return {
       ...task,
-      ...((access.generalAssignment || access.context || access.sharedPermission) && access.ownerUserId !== actorUserId ? {listId:null,groupId:null} : {}),
+      ...((access.generalAssignment || access.context || access.sharedPermission || access.oversightPermission) && access.ownerUserId !== actorUserId ? {listId:null,groupId:null} : {}),
       isReadOnly: task.isReadOnly || !access.capabilities.canEditDetails,
+      ...(access.oversightPermission && !access.sharedPermission && access.capabilities.role==='VIEWER' ? {tags:(task.tags??[]).filter(tag=>tag.scope==='SYSTEM')} : {}),
     };
   },
 
@@ -199,6 +200,8 @@ export const tasksService = {
         taskId,
       );
       if (!current) throw notFound();
+      if (access.oversightPermission && !(await resolveTaskAccess(actorUserId,taskId,false,transaction))?.capabilities.canEditDetails)
+        throw forbidden('TASK_EDIT_FORBIDDEN','Oversight access has changed.');
       assertTaskWritable(current);
       if (input.groupId !== undefined && actorUserId !== ownerUserId) {
         throw forbidden('TASK_GROUP_OWNER_ONLY','Only the Task List owner can change a Task Group.');
@@ -207,7 +210,7 @@ export const tasksService = {
         throw new AppError({statusCode:400,code:'TASK_GROUP_NOT_SUPPORTED',message:'KPI and Meeting Action Item Tasks cannot use Groups.'});
       }
 
-      if (access.sharedPermission && (input.listId !== undefined || input.referenceDate !== undefined)) {
+      if (((access.sharedPermission || access.oversightPermission) && (input.listId !== undefined || input.referenceDate !== undefined)) || (access.oversightPermission && input.tagIds !== undefined)) {
         throw forbidden('TASK_SHARE_SCOPE_FORBIDDEN','Shared editors cannot move tasks or change KPI metadata.');
       }
       if (current.kpiInstanceId !== null && input.listId !== undefined) {
@@ -341,7 +344,8 @@ export const tasksService = {
 
     });
 
-    return loadTask(ownerUserId, taskId);
+    const result = await loadTask(ownerUserId, taskId);
+    return actorUserId===ownerUserId ? result : {...result,listId:null,groupId:null,tags:(result.tags??[]).filter(tag=>tag.scope==='SYSTEM')};
   },
 
   async changeStatus(
@@ -356,7 +360,7 @@ export const tasksService = {
       if (!access) throw notFound();
       ownerUserId = access.ownerUserId;
       if (access.collaborationActive && input.status !== 'CANCELLED' &&
-          !(input.status==='TODO' && access.capabilities.role==='OWNER' &&
+          !(input.status==='TODO' && (access.capabilities.role==='OWNER' || access.oversightPermission==='EDIT') &&
             (await tasksRepository.findOwnedForUpdate(transaction,ownerUserId,taskId))?.status==='CANCELLED')) {
         throw new AppError({statusCode:409,code:'COLLABORATION_STATUS_AUTOMATIC',
           message:'Collaborative Task completion and reopening are calculated automatically.'});
@@ -367,7 +371,7 @@ export const tasksService = {
           access.generalAssignment.assigneeUserId !== actorUserId && input.status === "DONE") {
         throw forbidden("GENERAL_TASK_OWNER_CANNOT_COMPLETE", "Only the assigned person can complete this task.");
       }
-      if (access.generalAssignment && access.capabilities.role === "ASSIGNEE" &&
+      if (access.generalAssignment && access.capabilities.role === "ASSIGNEE" && access.oversightPermission!=='EDIT' &&
           input.status === "CANCELLED") {
         throw forbidden("GENERAL_TASK_ASSIGNEE_CANNOT_CANCEL", "Only the creator can cancel the task.");
       }
@@ -406,6 +410,11 @@ export const tasksService = {
         taskId,
       );
       if (!current) throw notFound();
+      if (access.oversightPermission) {
+        const fresh=await resolveTaskAccess(actorUserId,taskId,false,transaction);
+        if (!fresh || !(input.status==='DONE'?fresh.capabilities.canCompleteTask:fresh.capabilities.canChangeNonCompletionStatus))
+          throw forbidden('TASK_STATUS_FORBIDDEN','Oversight access has changed.');
+      }
       assertTaskWritable(current);
 
       if (access.generalAssignment && access.capabilities.role === "ASSIGNEE" &&
@@ -510,7 +519,8 @@ export const tasksService = {
       }
     });
 
-    return loadTask(ownerUserId, taskId);
+    const result=await loadTask(ownerUserId,taskId);
+    return actorUserId===ownerUserId?result:{...result,listId:null,groupId:null,tags:(result.tags??[]).filter(tag=>tag.scope==='SYSTEM')};
   },
 
   async remove(actorUserId: number, taskId: number): Promise<void> {
@@ -608,6 +618,7 @@ export const tasksService = {
     return loadTask(ownerUserId, taskId);
   },
 };
+
 
 
 

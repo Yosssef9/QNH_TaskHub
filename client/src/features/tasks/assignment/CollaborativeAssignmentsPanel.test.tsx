@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@/test/setup'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import type { CollaborativeMember, CollaborativeView, CollaborativeFile } from './collaboration.api'
@@ -46,12 +46,15 @@ beforeEach(async () => {
 afterEach(async () => { await i18n.changeLanguage('ar') })
 
 describe('Unified collaborative task overview', () => {
-  it('shows historical and current notes together, with inline subtasks and activity', () => {
+  it('shows historical and current notes together, with inline subtasks and activity', async () => {
     render(<CollaborativeAssignmentsPanel {...props()} />)
     expect(screen.getByRole('heading', { name: i18n.t('tasks.assignment.completionSummary') })).toBeVisible()
     expect(screen.getByText('Previous summary')).toBeVisible()
     expect(screen.getByText('Current summary')).toBeVisible()
-    expect(screen.getByText('Activity fixture')).toBeVisible()
+    expect(screen.queryByText('Activity fixture')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('tasks.details.activity')}))
+    await waitFor(()=>expect(screen.getByText('Activity fixture')).toBeVisible())
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('tasks.workspace.overview')}))
     expect(screen.getByRole('heading', { name: i18n.t('tasks.details.subtasks') })).toBeVisible()
     expect(screen.queryByText('Child update')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: i18n.t('tasks.details.showSubtask') }))
@@ -66,14 +69,30 @@ describe('Unified collaborative task overview', () => {
     expect(screen.getAllByText('Linked.txt')).toHaveLength(1)
     expect(screen.getAllByText('General.txt')).toHaveLength(1)
   })
-  it('retains unsaved main-task drafts across navigation to discussions and back', () => {
+  it('retains unsaved main-task drafts across navigation to discussions and back', async () => {
     render(<CollaborativeAssignmentsPanel {...props()} />)
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Unsaved draft' } })
     fireEvent.click(screen.getByRole('button', { name: i18n.t('discussions.title') }))
-    expect(screen.getByText('Discussion fixture')).toBeVisible()
+    await waitFor(()=>expect(screen.getByText('Discussion fixture')).toBeVisible())
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: i18n.t('tasks.workspace.overview') }))
     expect(screen.getByRole('textbox')).toHaveValue('Unsaved draft')
+  })
+  it('retains a subtask draft when collapsed and prevents saved attachment deletion until confirmation',async()=>{
+    render(<CollaborativeAssignmentsPanel {...props()}/>)
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('tasks.details.showSubtask')}))
+    fireEvent.change(screen.getAllByRole('textbox')[1]!,{target:{value:'child draft'}})
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('tasks.details.hideSubtask')}))
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('tasks.details.showSubtask')}))
+    expect(screen.getAllByRole('textbox')[1]).toHaveValue('child draft')
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('attachments.deleteFile',{name:'Linked.txt'})}))
+    expect(mocks.mutate).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Linked.txt')
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:i18n.t('common.cancel')}))
+    expect(mocks.mutate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button',{name:i18n.t('attachments.deleteFile',{name:'Linked.txt'})}))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:i18n.t('common.delete')}))
+    expect(mocks.mutate).toHaveBeenCalledWith('1',expect.any(Object))
   })
   it('does not show team management or an empty subtask card to an assignee', () => {
     render(<CollaborativeAssignmentsPanel {...props()} children={[]} />)
@@ -81,13 +100,13 @@ describe('Unified collaborative task overview', () => {
     expect(screen.queryByRole('button', { name: i18n.t('tasks.workspace.manageAssignees') })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: i18n.t('tasks.details.subtasks') })).not.toBeInTheDocument()
   })
-  it('lets an owner review an exact team member without providing an unauthorized composer', () => {
+  it('lets an owner review an exact team member without providing an unauthorized composer', async () => {
     mocks.view = { ...mocks.view!, canManage: true }
     render(<CollaborativeAssignmentsPanel {...props()} actorId={274} canManageSubtasks />)
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: i18n.t('tasks.workspace.teamProgress') }))
     fireEvent.click(screen.getByRole('button', { name: /User 459/ }))
-    expect(screen.getByRole('heading', { name: i18n.t('tasks.workspace.teamProgress') })).toBeVisible()
+    await waitFor(()=>expect(screen.getByRole('heading', { name: i18n.t('tasks.workspace.teamProgress') })).toBeVisible())
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
   it('routes each composer to the actual own or proxied assignment, even within the same scope', () => {
@@ -98,5 +117,24 @@ describe('Unified collaborative task overview', () => {
     fireEvent.change(inputs[1]!, { target: { value: 'Proxy update' } })
     fireEvent.click(screen.getAllByRole('button', { name: i18n.t('tasks.assignment.addSummary') })[1]!)
     expect(mocks.mutate).toHaveBeenCalledWith({ assignmentId: 4, note: 'Proxy update', files: [] }, expect.any(Object))
+  })
+})
+
+
+describe('Oversight collaboration view',()=>{
+  it('read-only reviewer can inspect the team but not manage or discuss',()=>{
+    mocks.view={...mocks.view!,canManage:false,members:[member(1,300,null)]}
+    render(<CollaborativeAssignmentsPanel {...props()} oversight="READ_ONLY" allowDiscussion={false}/>)
+    expect(screen.getByText(i18n.t('tasks.workspace.teamProgress'))).toBeVisible()
+    expect(screen.queryByText(i18n.t('tasks.workspace.manageAssignees'))).not.toBeInTheDocument()
+    expect(screen.queryByText(i18n.t('discussions.title'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:i18n.t('tasks.collaboration.completeMine')})).not.toBeInTheDocument()
+  })
+  it('group editor can manage a team without receiving another executor’s completion control',()=>{
+    mocks.view={...mocks.view!,canManage:true,members:[member(1,300,null)]}
+    render(<CollaborativeAssignmentsPanel {...props()} oversight="EDIT" allowDiscussion={false} canManageSubtasks/>)
+    expect(screen.getByRole('button',{name:i18n.t('tasks.workspace.manageAssignees')})).toBeVisible()
+    expect(screen.getByRole('button',{name:i18n.t('tasks.details.add')})).toBeVisible()
+    expect(screen.queryByRole('button',{name:i18n.t('tasks.collaboration.completeMine')})).not.toBeInTheDocument()
   })
 })

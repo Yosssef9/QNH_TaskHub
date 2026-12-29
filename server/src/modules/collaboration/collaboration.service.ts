@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { oversightRepository } from '../oversight/oversight.repository.js';
 import { cleanUploadedAttachmentFileName, recoverAttachmentFileName } from '../../shared/utils/attachment-filename.js';
 import { withWorkUpdateFiles } from '../task-details/work-update-attachments.js';
 import { withTransaction } from '../../database/transaction.js';
@@ -22,9 +23,11 @@ const inactive = () => new AppError({statusCode:409,code:'COLLABORATION_INACTIVE
 async function lockTask(actorId:number,taskId:number,transaction:DatabaseTransaction,ownerOnly=false) {
   const context=await repo.task(taskId,transaction);
   if (!context || context.kpiInstanceId!==null) throw notFound();
-  if (ownerOnly && context.ownerUserId!==actorId) throw denied();
+  if (ownerOnly && context.ownerUserId!==actorId &&
+      (await oversightRepository.grant(taskId,actorId,transaction))?.permission!=='EDIT') throw denied();
   const task=await tasksRepository.findOwnedForUpdate(transaction,context.ownerUserId,taskId);
   if (!task) throw notFound();
+  if (ownerOnly && context.ownerUserId!==actorId && (await oversightRepository.grant(taskId,actorId,transaction))?.permission!=='EDIT') throw denied();
   assertTaskWritable(task);
   if (task.status==='CANCELLED') throw inactive();
   if (context.meetingId!==null && context.ownerUserId!==actorId &&
@@ -117,6 +120,11 @@ export async function setCollaborativeMainTeamInTransaction(
 
       const {context,task}=await lockTask(actorId,taskId,transaction,true);
       await validateTeam(context,selected,transaction);
+      if (actorId!==context.ownerUserId) {
+        const before=await repo.activeAssignments(taskId,transaction);
+        if ((selected.includes(actorId) && !before.some(row=>row.subtaskId===null&&row.assigneeUserId===actorId))
+            || selected.every(id=>id===context.ownerUserId)) throw denied();
+      }
       if (context.meetingId===null) {
         const previous = await repo.activeAssignments(taskId,transaction);
         await assertMayAssignOthers(actorId, [
@@ -187,13 +195,15 @@ export const collaborationService={
   async view(actorId:number,taskId:number){
     const task=await repo.task(taskId);
     if (!task || task.kpiInstanceId!==null) throw notFound();
+    const oversight = task.ownerUserId===actorId ? null : await oversightRepository.grant(taskId,actorId);
+    const canManage=task.ownerUserId===actorId || oversight?.permission==='EDIT';
     if (!task.isCollaborative) {
-      if (task.ownerUserId!==actorId) throw notFound();
+      if (!canManage) throw notFound();
       return {enabled:false,canManage:true,members:[],notes:[],files:[],modes:[],progress:[]};
     }
-    if (task.ownerUserId!==actorId && !(await repo.isAssigned(taskId,actorId))) throw notFound();
-    return {enabled:true,canManage:task.ownerUserId===actorId,
-      ...(await repo.snapshot(taskId,actorId,task.ownerUserId) as object)};
+    if (task.ownerUserId!==actorId && !oversight && !(await repo.isAssigned(taskId,actorId))) throw notFound();
+    return {enabled:true,canManage,
+      ...(await repo.snapshot(taskId,actorId,task.ownerUserId,Boolean(oversight)) as object)};
   },
   async setMainTeam(actorId:number,taskId:number,inputIds:number[]){
     await withTransaction(transaction=>setCollaborativeMainTeamInTransaction(actorId,taskId,inputIds,transaction));
@@ -208,6 +218,7 @@ export const collaborationService={
       const old=await repo.activeAssignments(taskId,transaction);
       const main=old.filter(a=>a.subtaskId===null).map(a=>a.assigneeUserId);
       const desired=mode==='INHERIT'?main:selected;
+      if (actorId!==context.ownerUserId && mode==='CUSTOM' && selected.includes(actorId) && !old.some(row=>row.subtaskId===subtaskId&&row.assigneeUserId===actorId)) throw denied();
       if (context.meetingId===null) await assertMayAssignOthers(actorId,
         [...desired, ...old.filter(member => member.subtaskId === subtaskId)
           .map(member => member.assigneeUserId)], transaction);
@@ -341,7 +352,7 @@ export const collaborationService={
   async download(actorId:number,id:string){
     const file=await repo.file(id);
     if (!file) throw notFound();
-    if (actorId!==file.ownerUserId && (!(await repo.isAssigned(file.taskId,actorId)) ||
+    if (actorId!==file.ownerUserId && !(await oversightRepository.grant(file.taskId,actorId)) && (!(await repo.isAssigned(file.taskId,actorId)) ||
         !(await repo.canReadAssignmentHistory(file.assignmentId,actorId)))) throw notFound();
     const context=await repo.task(file.taskId);
     if (!context || (context.meetingId!==null && actorId!==context.ownerUserId &&
@@ -352,6 +363,7 @@ export const collaborationService={
     return {name:recoverAttachmentFileName(file.name),mime:file.mime,buffer:await readAttachment(file.key)};
   },
 };
+
 
 
 

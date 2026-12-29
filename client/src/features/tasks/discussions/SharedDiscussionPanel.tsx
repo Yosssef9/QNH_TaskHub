@@ -1,3 +1,4 @@
+import { AnimatedState } from '@/components/shared/TaskHubMotion'
 import { useEffect, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { ArrowDownAZ, Download, ExternalLink, Eye, FileText, FolderOpen, Image as ImageIcon, Link2, LoaderCircle, MessageSquare, Search, X } from 'lucide-react'
@@ -68,10 +69,10 @@ export function SharedDiscussionPanel({taskId,subtaskId,onClose,onJump,onPreview
           placeholder={t('discussions.sharedSearch')} aria-label={t('discussions.sharedSearch')}/>
         {input&&<button type="button" className="text-muted-foreground hover:text-foreground" onClick={()=>setInput('')} aria-label={t('common.clear')}><X className="size-4"/></button>}
       </div>
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted/60 p-1" role="tablist" aria-label={t('discussions.sharedTitle')}>
+      <div className="flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-muted/60 p-0.5" role="tablist" aria-label={t('discussions.sharedTitle')}>
         {tabs.map(({key,icon:Icon})=><button type="button" role="tab" aria-selected={tab===key} key={key}
           onClick={()=>{setTab(key);if(key==='links'&&sort==='name')setSort('newest')}}
-          className={`focus-visible:ring-primary flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${tab===key?'bg-sky-100 text-sky-800 shadow-sm ring-1 ring-inset ring-sky-300 dark:bg-sky-900/40 dark:text-sky-200 dark:ring-sky-600/60':'text-muted-foreground hover:bg-background/70 hover:text-foreground'}`}>
+          className={`focus-visible:ring-primary flex flex-none min-h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${tab===key?'bg-sky-100 text-sky-800 shadow-sm dark:bg-sky-900/40 dark:text-sky-200 ':'text-muted-foreground hover:bg-background/70 hover:text-foreground'}`}>
           <Icon className="size-3.5 shrink-0" aria-hidden="true"/>{t(`discussions.shared${key[0]!.toUpperCase()+key.slice(1)}`)}
         </button>)}
       </div>
@@ -90,7 +91,7 @@ export function SharedDiscussionPanel({taskId,subtaskId,onClose,onJump,onPreview
         </Select>
       </div>
     </div>
-    <div className="min-h-0 flex-1 overflow-y-auto p-3" role="tabpanel">
+    <div className="min-h-0 flex-1 overflow-y-auto p-3" role="tabpanel"><AnimatedState stateKey={tab}>
       {results.isPending&&<p className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm"><LoaderCircle className="size-4 animate-spin"/>{t('discussions.sharedLoading')}</p>}
       {results.isError&&<div className="space-y-2 py-10 text-center"><p className="text-destructive text-sm" role="alert">{t('discussions.sharedLoadFailed')}</p><Button variant="outline" size="sm" onClick={()=>void results.refetch()}>{t('common.retry')}</Button></div>}
       {noResults&&<div className="text-muted-foreground flex flex-col items-center justify-center gap-3 py-16 text-center"><FolderOpen className="size-10 opacity-40"/><p className="text-sm">{query?t('discussions.sharedNoMatches'):t('discussions.sharedEmpty')}</p></div>}
@@ -135,6 +136,7 @@ export function SharedDiscussionPanel({taskId,subtaskId,onClose,onJump,onPreview
         {results.isFetchingNextPage?<LoaderCircle className="size-4 animate-spin"/>:null}{t('discussions.sharedMore')}
       </Button></div>}
       {items.length===0&&results.hasNextPage&&<p className="text-muted-foreground py-4 text-center text-xs">{t('discussions.sharedMoreHint')}</p>}
-    </div>
+    </AnimatedState></div>
   </aside>
 }
+

@@ -1,3 +1,4 @@
+import { employeeSearch, employeeSearchPredicate } from '../../shared/utils/employee-search.js';
 import type { DatabaseTransaction } from "../../database/types.js";
 import { getDatabasePool, sql } from "../../database/sql.js";
 import { normalizeSqlRowVersion, rowVersionToBuffer } from "../../shared/utils/sql-row-version.js";
@@ -367,12 +368,13 @@ export const meetingWorkflowRepository = {
     pageSize: number;
   }): Promise<{ items: MeetingParticipant[]; total: number }> {
     const pool = await getDatabasePool();
-    const search = input.search?.trim() || null;
+    const {search,exactCode} = employeeSearch(input.search?.trim() || null);
     const offset = (input.page - 1) * input.pageSize;
     const baseRequest = () =>
       pool
         .request()
         .input("search", sql.NVarChar(100), search)
+      .input("exactCode", sql.Bit, exactCode)
         .input("offset", sql.Int, offset)
         .input("pageSize", sql.Int, input.pageSize);
 
@@ -384,11 +386,7 @@ export const meetingWorkflowRepository = {
           portal.USER_NAME AS userName
         FROM dbo.users AS portal
         WHERE portal.IS_ACTIVE = 1
-          AND (
-            @search IS NULL
-            OR portal.USER_CODE LIKE N'%' + @search + N'%'
-            OR portal.USER_NAME LIKE N'%' + @search + N'%'
-          )
+          AND ${employeeSearchPredicate('portal',false)}
         ORDER BY portal.USER_NAME, portal.USER_ID
         OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
       `),
@@ -396,11 +394,7 @@ export const meetingWorkflowRepository = {
         SELECT COUNT_BIG(1) AS total
         FROM dbo.users AS portal
         WHERE portal.IS_ACTIVE = 1
-          AND (
-            @search IS NULL
-            OR portal.USER_CODE LIKE N'%' + @search + N'%'
-            OR portal.USER_NAME LIKE N'%' + @search + N'%'
-          );
+          AND ${employeeSearchPredicate('portal',false)};
       `),
     ]);
 
@@ -1009,6 +1003,7 @@ export const meetingWorkflowRepository = {
     }));
   },
 };
+
 
 
 

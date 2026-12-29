@@ -7,6 +7,7 @@ import { httpLogger } from "./config/http-logger.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 import { notFoundMiddleware } from "./middleware/not-found.middleware.js";
 import { taskDiscussionsRouter } from "./modules/task-discussions/task-discussions.routes.js";
+import { oversightRouter, oversightAdminRouter } from "./modules/oversight/oversight.routes.js";
 import { accessRouter } from "./modules/access/access.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { calendarRouter } from "./modules/calendar/calendar.routes.js";
@@ -100,6 +101,8 @@ export function createApp(): express.Express {
   app.use("/api/tasks", taskGroupTaskRouter, taskTagsRouter, taskDetailsRouter, tasksRouter);
   app.use("/api/subtasks", subtasksRouter);
   app.use("/api/attachments", attachmentsRouter);
+  app.use("/api/oversight", oversightRouter);
+  app.use("/api/admin/oversight", oversightAdminRouter);
   app.use("/api/admin/access", accessRouter);
   app.use("/api/admin/holidays", holidaysRouter);
   app.use("/api/admin/meeting-rooms", meetingRoomsAdminRouter);
@@ -112,5 +115,6 @@ export function createApp(): express.Express {
 }
 
 export const app = createApp();
+
 
 

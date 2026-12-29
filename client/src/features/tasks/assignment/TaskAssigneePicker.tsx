@@ -25,6 +25,7 @@ export function TaskAssigneePicker({
   allowClear = true,
   isProxy = false,
   excludedUserIds = [],
+  compact = false,
 }: {
   value: number | null
   onChange: (value: number | null) => void
@@ -34,6 +35,7 @@ export function TaskAssigneePicker({
   allowClear?: boolean
   isProxy?: boolean
   excludedUserIds?: number[]
+  compact?: boolean
 }) {
   const { t } = useTranslation()
   const {canAssignOthers, currentUserId} = useTaskAssignmentPermission()
@@ -49,7 +51,7 @@ export function TaskAssigneePicker({
     ? (meetingQuery.data ?? []).filter(
         (user) => user.eligible && matchesTaskAssigneeSearch(user, search),
       )
-    : generalUsers).filter((user) => !excludedUserIds.includes(user.userId))
+    : generalUsers).filter((user) => !excludedUserIds.includes(user.userId) && matchesTaskAssigneeSearch(user,search))
   function handleScroll(event: UIEvent<HTMLDivElement>) {
     if (isMeeting) return
     const element = event.currentTarget
@@ -82,7 +84,7 @@ export function TaskAssigneePicker({
     }}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" disabled={disabled}
-          className="h-auto min-h-10 w-full min-w-0 justify-between gap-2 py-2 font-normal"
+          className={compact?"h-9 w-full min-w-0 justify-between gap-2 px-2 font-normal":"h-auto min-h-10 w-full min-w-0 justify-between gap-2 py-2 font-normal"}
           aria-label={t('tasks.assignment.assignTo')}>
           <span className="flex min-w-0 items-center gap-2 text-start">
             <UserRound className="size-4 shrink-0" />
@@ -92,7 +94,7 @@ export function TaskAssigneePicker({
                 {selected ? (
                   <span className="text-muted-foreground max-w-full truncate text-xs">
                     {t('tasks.assignment.userCodeLabel', { code: selected.userCode })}
-                    {selected.email ? <span dir="ltr" className="ms-1 inline-block"> · {selected.email}</span> : null}
+                    {selected.email && !compact ? <span dir="ltr" className="ms-1 inline-block"> · {selected.email}</span> : null}
                   </span>
                 ) : null}
               </span>
@@ -101,7 +103,7 @@ export function TaskAssigneePicker({
           <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(27rem,calc(100vw-2rem))] space-y-2 p-2">
+      <PopoverContent align="start" className="w-[min(27rem,calc(100vw-2rem))] space-y-2 rounded-xl p-2 shadow-xl">
         {limited && <p className="text-destructive px-2 text-xs" role="note">{t('tasks.assignment.permissionRequired')}</p>}
         <div className="relative">
           <Search className="text-muted-foreground absolute top-2.5 start-2.5 size-4" />
@@ -109,11 +111,11 @@ export function TaskAssigneePicker({
             className="ps-8" placeholder={t('tasks.assignment.searchUsers')}
             aria-label={t('tasks.assignment.searchUsers')} />
         </div>
-        <div key={search.trim()} className="max-h-64 space-y-1 overflow-y-auto" role="listbox" aria-label={t('tasks.assignment.assignTo')}
+        <div className="min-h-24 max-h-64 space-y-0.5 overflow-y-auto overscroll-contain" role="listbox" aria-label={t('tasks.assignment.assignTo')}
           aria-busy={isLoading || (!isMeeting && generalQuery.isFetchingNextPage)} onScroll={handleScroll}>
-          {allowClear ? (
+          {allowClear && !search.trim() ? (
             <button type="button" role="option" aria-selected={value === null}
-              className="hover:bg-muted focus-visible:bg-muted flex w-full items-center justify-between rounded-md px-3 py-2 text-start text-sm"
+              className="hover:bg-muted focus-visible:bg-muted flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-start text-sm"
               onClick={() => { attemptChange(null); setSelectedUser(null); setOpen(false) }}>
               <span className="flex items-center gap-2"><X className="size-4" /> {noSelectionLabel}</span>
               {value === null ? <Check className="size-4" /> : null}
@@ -121,11 +123,11 @@ export function TaskAssigneePicker({
           ) : null}
           {available.map((user) => (
             <button type="button" key={user.userId} role="option" aria-selected={value === user.userId}
-              className="hover:bg-muted focus-visible:bg-muted flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-start text-sm"
+              className="hover:bg-muted focus-visible:bg-muted flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-start text-sm"
               onClick={() => { attemptChange(user.userId); setSelectedUser(user); setOpen(false) }}>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{user.userName}</span>
-                <span className="text-muted-foreground block truncate text-xs">
+                <span className="block truncate text-sm font-medium">{user.userName}</span>
+                <span className="text-muted-foreground block truncate text-[11px] leading-4">
                   {t('tasks.assignment.userCodeLabel', { code: user.userCode })}
                 </span>
                 {user.email ? (
@@ -150,6 +152,7 @@ export function TaskAssigneePicker({
     </Popover>
   )
 }
+
 
 
 

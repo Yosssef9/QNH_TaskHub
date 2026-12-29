@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, CircleAlert, Loader2, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, Loader2, RotateCcw, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/cn'
+import { matchesSelectSearch, normalizeSelectSearch } from './select-search'
 
 export type SelectValue = string | number
 
@@ -20,6 +21,11 @@ export interface SearchableSelectOption {
   value: SelectValue
   label: string
   description?: string
+  employeeCode?: string
+  icon?: LucideIcon
+  iconClassName?: string
+  iconColor?: string
+  depth?: number
   disabled?: boolean
 }
 
@@ -48,6 +54,7 @@ interface CommonSearchableSelectProps {
   onRetry?: () => void
   className?: string
   ariaLabel?: string
+  icon?: LucideIcon
 }
 
 interface SingleSelectProps extends CommonSearchableSelectProps {
@@ -92,10 +99,11 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
     .map((selectedValue) => optionsByKey.get(valueKey(selectedValue)))
     .filter((option): option is SearchableSelectOption => Boolean(option))
   const selectedKeys = new Set(selectedValues.map(valueKey))
-  const pinSelected = Boolean(props.multiple && props.pinSelectedOptions)
+  const pinSelected = Boolean(props.multiple && props.pinSelectedOptions && !actualSearch.trim())
+  const filteredOptions = props.options.filter(option => !serverDriven || (option.employeeCode !== undefined && /^\d+$/.test(normalizeSelectSearch(actualSearch))) ? matchesSelectSearch(option, actualSearch) : true)
   const remainingOptions = pinSelected
-    ? props.options.filter((option) => !selectedKeys.has(valueKey(option.value)))
-    : props.options
+    ? filteredOptions.filter((option) => !selectedKeys.has(valueKey(option.value)))
+    : filteredOptions
 
   function resetSearch() {
     setLocalSearch('')
@@ -105,7 +113,7 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
   function changeOpen(nextOpen: boolean) {
     setOpen(nextOpen)
     props.onOpenChange?.(nextOpen)
-    if (!nextOpen) resetSearch()
+    if (nextOpen) resetSearch()
   }
 
   function updateSearch(nextSearch: string) {
@@ -142,36 +150,41 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
       ? `${visibleLabels.join(', ')}${hiddenCount > 0 ? ` +${hiddenCount}` : ''}`
       : selectedValues.length > 0
         ? t('common.selectedCount', { count: selectedValues.length })
-        : (props.placeholder ?? 'Select option')
+        : (props.placeholder ?? t('common.selectOption'))
 
   function renderOption(option: SearchableSelectOption) {
     const selected = selectedValues.some(
       (selectedValue) => valueKey(selectedValue) === valueKey(option.value),
     )
 
+    const Icon = option.icon ?? (option.employeeCode !== undefined ? UserRound : props.icon)
     return (
       <CommandItem
         key={valueKey(option.value)}
         value={valueKey(option.value)}
         keywords={[option.label, option.description ?? '']}
+        className={cn('min-h-10 gap-2.5 rounded-md px-2.5 py-2 transition-colors', selected && 'bg-primary/10 text-primary')}
         {...(option.disabled === undefined ? {} : { disabled: option.disabled })}
+        style={option.depth ? {paddingInlineStart: 10+Math.min(option.depth,12)*10} : undefined}
         onSelect={() => toggleOption(option)}
       >
         <span
           aria-hidden="true"
           className={cn(
-            'flex size-4 shrink-0 items-center justify-center rounded-sm border',
+            'flex size-4 shrink-0 items-center justify-center',
+            props.multiple && 'rounded border',
             selected
-              ? 'bg-primary text-primary-foreground border-primary'
-              : 'border-input',
+              ? props.multiple ? 'bg-primary text-primary-foreground border-primary' : 'text-primary'
+              : props.multiple ? 'border-input' : 'text-transparent',
           )}
         >
           {selected ? <Check className="size-3" /> : null}
         </span>
+        {Icon && <span aria-hidden="true" className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-primary/8 text-primary',option.iconClassName)} style={option.iconColor ? {color:option.iconColor} : undefined}><Icon className="size-4"/></span>}
         <span className="min-w-0 flex-1">
-          <span className="block truncate">{option.label}</span>
+          <span className="block truncate text-sm font-medium">{option.label}</span>
           {option.description ? (
-            <span className="text-muted-foreground block truncate text-xs">
+            <span className="text-muted-foreground block truncate text-[11px] leading-4">
               {option.description}
             </span>
           ) : null}
@@ -180,41 +193,44 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
     )
   }
 
+  const TriggerIcon = selectedOptions.length===1 ? selectedOptions[0]?.icon ?? (selectedOptions[0]?.employeeCode!==undefined ? UserRound : props.icon) : props.icon
   return (
     <div className={props.className}>
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger asChild>
           <Button
+            type="button"
             variant="outline"
             role="combobox"
-            aria-label={props.ariaLabel ?? props.placeholder ?? 'Select option'}
+            aria-label={props.ariaLabel ?? props.placeholder ?? t('common.selectOption')}
             aria-expanded={open}
             aria-invalid={Boolean(props.error)}
             aria-describedby={props.error ? errorId : undefined}
             disabled={props.disabled}
             className={cn(
-              'w-full justify-between overflow-hidden font-normal',
+              'w-full justify-between overflow-hidden font-medium transition-colors hover:border-primary/40 data-[state=open]:border-primary/60',
               selectedOptions.length === 0 && 'text-muted-foreground',
               props.error && 'border-destructive',
             )}
           >
-            <span className="truncate">{triggerText}</span>
-            <ChevronsUpDown aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+            <span className="flex min-w-0 flex-1 items-center gap-2">{TriggerIcon&&<TriggerIcon aria-hidden="true" className="size-4 shrink-0 text-primary"/>}<span className="truncate">{triggerText}</span></span>
+            <ChevronDown aria-hidden="true" className={cn("text-muted-foreground size-4 shrink-0 transition-transform",open&&"rotate-180")} />
           </Button>
         </PopoverTrigger>
 
-        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+        <PopoverContent align="start" collisionPadding={12} className="w-[var(--radix-popover-trigger-width)] min-w-[min(14rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl p-0 shadow-xl">
           <Command
-            label={props.ariaLabel ?? props.placeholder ?? 'Select option'}
-            shouldFilter={!props.onSearchChange}
+            label={props.ariaLabel ?? props.placeholder ?? t('common.selectOption')}
+            shouldFilter={false}
           >
             <CommandInput
               value={actualSearch}
-              placeholder={props.searchPlaceholder ?? 'Search…'}
+              placeholder={props.searchPlaceholder ?? t('common.searchOptions')}
               onValueChange={updateSearch}
             />
             <CommandList
-              label="Options"
+              label={t('common.options')}
+              className="max-h-[min(20rem,calc(var(--radix-popover-content-available-height)_-_6rem))] overscroll-contain p-1"
               onScroll={(event) => {
                 const element = event.currentTarget
                 const nearBottom =
@@ -228,8 +244,8 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
                   {t('common.loading')}
                 </CommandLoading>
               ) : null}
-              {!serverDriven && !props.loading ? (
-                <CommandEmpty>{props.noResultsText ?? 'No results found'}</CommandEmpty>
+              {!serverDriven && !props.loading && !filteredOptions.length ? (
+                <CommandEmpty>{props.noResultsText ?? t('common.noOptions')}</CommandEmpty>
               ) : null}
               {serverDriven && props.loadErrorText ? (
                 <div className="mx-2 my-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-3 text-sm">
@@ -251,9 +267,9 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
                   ) : null}
                 </div>
               ) : null}
-              {serverDriven && !props.loading && !props.loadErrorText && props.options.length === 0 && selectedOptions.length === 0 ? (
+              {serverDriven && !props.loading && !props.loadErrorText && filteredOptions.length === 0 && !pinSelected ? (
                 <p className="text-muted-foreground px-3 py-4 text-center text-sm">
-                  {props.noResultsText ?? 'No results found'}
+                  {props.noResultsText ?? t('common.noOptions')}
                 </p>
               ) : null}
               {pinSelected && selectedOptions.length > 0 ? (
@@ -272,12 +288,12 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
                   {remainingOptions.map(renderOption)}
                   {!props.loading && !props.loadErrorText && remainingOptions.length === 0 && actualSearch.trim() ? (
                     <p className="text-muted-foreground px-3 py-4 text-center text-sm">
-                      {props.noResultsText ?? 'No results found'}
+                      {props.noResultsText ?? t('common.noOptions')}
                     </p>
                   ) : null}
                 </>
               ) : (
-                props.options.map(renderOption)
+                filteredOptions.map(renderOption)
               )}
               {props.loadingMore ? (
                 <div className="text-muted-foreground flex items-center justify-center gap-2 px-3 py-3 text-xs">
@@ -288,7 +304,7 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
             </CommandList>
             {selectedValues.length > 0 && !props.disableClear ? (
               <div className="border-t p-2">
-                <Button variant="ghost" size="sm" className="w-full" onClick={clearSelection}>
+                <Button type="button" variant="ghost" size="sm" className="w-full" onClick={clearSelection}>
                   <X aria-hidden="true" className="size-3.5" />
                   {t('common.clearSelection')}
                 </Button>
@@ -305,3 +321,4 @@ export function SearchableMultiSelect(props: SearchableMultiSelectProps) {
     </div>
   )
 }
+

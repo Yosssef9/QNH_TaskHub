@@ -18,19 +18,18 @@ export function WorkUpdateComposer({ main, pending, maxLength, auditHint, onAdd 
   const [draft, setDraft] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const placeholder = t(main ? 'tasks.assignment.newSummaryPlaceholder' : 'tasks.assignment.newNotePlaceholder')
-  return <div className="bg-muted/15 space-y-3 rounded-xl border p-3 sm:p-4">
-    <Textarea rows={3} value={draft} maxLength={maxLength} disabled={pending}
+  return <div className="space-y-2 rounded-lg border bg-background/70 p-2">
+    <Textarea rows={2} className="min-h-16 resize-y [field-sizing:content] max-h-64 border-0 bg-transparent shadow-none focus-visible:ring-1" value={draft} maxLength={maxLength} disabled={pending}
       placeholder={placeholder} aria-label={placeholder}
       onChange={event => setDraft(event.target.value)} />
-    <WorkUpdateFilePicker files={files} onChange={setFiles} disabled={pending} />
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <WorkUpdateFilePicker files={files} onChange={setFiles} disabled={pending} actions={
       <Button type="button" size="sm" disabled={pending || !draft.trim()}
         onClick={() => {
           const text = draft.trim()
           if (!text || pending) return
           onAdd(text, () => { setDraft(''); setFiles([]) }, files)
-        }}>{t(main ? 'tasks.assignment.addSummary' : 'tasks.assignment.addNote')}</Button>
-    </div>
+        }}>{t(main ? 'tasks.assignment.addSummary' : 'tasks.assignment.addNote')}</Button>}/>
     {auditHint && <p className="text-muted-foreground text-xs">{t(auditHint)}</p>}
   </div>
 }
+

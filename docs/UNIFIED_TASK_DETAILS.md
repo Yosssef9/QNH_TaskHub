@@ -29,3 +29,12 @@ Stage 03 is a frontend presentation and interaction refactor built on the Stage 
 - All 16 added/modified TypeScript/TSX files parsed without syntax diagnostics using the locally available TypeScript 5.8.3 compiler parser (not a full typecheck).
 - Fifteen cases from work-history, workspace/proxy policy and work-update-files test modules executed successfully in an isolated Node assertion adapter; this is not a full Vitest execution.
 - Added nine jsdom component test cases (six collaborative overview tests and three shared composer tests), plus two pure policy/history cases already included in the fifteen checks. Full Vitest, dependency-resolved TypeScript build, browser/RTL visual tests, database integration and production acceptance remain pending. No application dependencies were installed in the patch environment.
+
+
+## Task workspace refinement 02.6
+
+This presentation update supersedes earlier layout descriptions where applicable. Normal and collaborative task workspaces use compact headers, separate overview/activity navigation, expandable subtask rows and consistent attachment controls. Existing permission and mutation checks continue to govern each operation. Overview and expanded subtask drafts stay mounted when switching tabs or collapsing a row; drafts are still in-memory and are not retained after closing or changing the task.
+
+Selected files can be previewed locally (supported safe image/PDF/text types) and downloaded before submission. Unsupported formats remain downloadable; they are not rendered inline. Visible saved image thumbnails use the existing authenticated preview route. Deleting a saved file requires explicit confirmation; removing an unsaved selection does not delete a server record. Pending or failed requests must not be shown as successful.
+
+Acceptance: exercise normal, collaborative, shared, meeting and KPI tasks; compare read-only and editable permissions; check activity filtering, Arabic/English and narrow screens; select and preview an image before saving, download an unsupported document, cancel and confirm saved deletion, and verify history and attached files after refresh. No new migration, dependency or server change.

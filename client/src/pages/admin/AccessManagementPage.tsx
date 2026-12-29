@@ -1,4 +1,5 @@
-import { RotateCcw, ShieldCheck } from 'lucide-react'
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs'
+import { RotateCcw, ShieldCheck, UsersRound } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -17,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { OversightGroupManager } from '@/features/oversight/OversightGroupManager'
 import { AccessEditorDialog } from '@/features/access-management/components/AccessEditorDialog'
 import { ContractAccessManager } from '@/features/access-management/components/ContractAccessManager'
 import { AccessUsersTable } from '@/features/access-management/components/AccessUsersTable'
@@ -55,6 +57,7 @@ function FilterSelect({ children, label, onValueChange, value }: FilterSelectPro
 
 export function AccessManagementPage() {
   const { t } = useTranslation()
+  const [tab,setTab]=useState<'users'|'oversight'>('users')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -140,7 +143,12 @@ export function AccessManagementPage() {
         description={t('access.description')}
       />
 
-      <Card className="overflow-hidden">
+      <SegmentedTabs label={t('access.title')} value={tab} onChange={setTab} options={[
+        {value:'users',label:<><ShieldCheck className="size-4"/>{t('access.usersTitle')}</>},
+        {value:'oversight',label:<><UsersRound className="size-4"/>{t('oversight.groups')}</>},
+      ]}/>
+      <AnimatedState stateKey={tab}>{tab==='oversight'?<div key="oversight"><OversightGroupManager/></div>:<>
+      <Card className="ui-tab-content overflow-hidden">
         <div className="flex flex-col gap-4 border-b p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="bg-primary/10 text-primary grid size-10 place-items-center rounded-lg">
@@ -277,6 +285,7 @@ export function AccessManagementPage() {
       </Card>
 
       <ContractAccessManager />
+      </>}</AnimatedState>
 
       <AccessEditorDialog
         user={selectedUser}
@@ -286,4 +295,5 @@ export function AccessManagementPage() {
     </div>
   )
 }
+
 

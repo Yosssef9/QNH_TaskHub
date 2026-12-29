@@ -70,6 +70,7 @@ const dynamicallyConstructedKeys = [
   'discussions.sharedFiles',
   'discussions.sharedImages',
   'discussions.sharedLinks',
+  ...['task', 'owner', 'assignee', 'status', 'priority', 'due', 'lastUpdate', 'permission', 'edit', 'readOnly'].map(key => `oversight.${key}`),
 ]
 
 describe('static UI translation references', () => {
@@ -86,4 +87,5 @@ describe('static UI translation references', () => {
     }
   })
 })
+
 

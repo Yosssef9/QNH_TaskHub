@@ -1,3 +1,4 @@
+import { AnimatedState } from '@/components/shared/TaskHubMotion'
 import {
   BellRing,
   CalendarClock,
@@ -499,9 +500,9 @@ export function MeetingCoordinationPage() {
             role="tab"
             aria-selected={tab === 'REQUESTS'}
             className={cn(
-              'flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold',
+              'flex min-h-8 items-center justify-center gap-2 rounded-md px-3 text-xs font-semibold whitespace-nowrap',
               tab === 'REQUESTS'
-                ? 'bg-primary text-primary-foreground shadow-sm'
+                ? 'bg-muted text-primary shadow-sm'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )}
             onClick={() => setTab('REQUESTS')}
@@ -516,9 +517,9 @@ export function MeetingCoordinationPage() {
             role="tab"
             aria-selected={tab === 'RESCHEDULES'}
             className={cn(
-              'flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold',
+              'flex min-h-8 items-center justify-center gap-2 rounded-md px-3 text-xs font-semibold whitespace-nowrap',
               tab === 'RESCHEDULES'
-                ? 'bg-primary text-primary-foreground shadow-sm'
+                ? 'bg-muted text-primary shadow-sm'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )}
             onClick={() => setTab('RESCHEDULES')}
@@ -601,6 +602,7 @@ export function MeetingCoordinationPage() {
         </div>
       </Card>
 
+      <AnimatedState stateKey={tab}>
       {tab === 'REQUESTS' ? (
         <MeetingCollectionState
           pending={queue.isPending}
@@ -719,6 +721,8 @@ export function MeetingCoordinationPage() {
         </MeetingCollectionState>
       )}
 
+      </AnimatedState>
+
       {editingSchedule ? (
         <CoordinatorMeetingScheduleDialog
           key={`${editingSchedule.id}-${editingSchedule.revisionRowVersion}`}
@@ -808,4 +812,5 @@ export function MeetingCoordinationPage() {
     </div>
   )
 }
+
 

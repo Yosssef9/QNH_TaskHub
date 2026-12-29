@@ -101,7 +101,7 @@ export function TaskListSummary({
           })}
           className={cn(
             'rounded-lg px-3 py-2 text-start transition-colors',
-            activeStatus === 'DONE' ? 'bg-success/10' : 'hover:bg-muted/60',
+            activeStatus === 'DONE' ? 'bg-success/10 ring-1 ring-inset ring-success/40' : 'hover:bg-muted/60',
           )}
           onClick={() => onStatusClick('DONE')}
         >
@@ -122,7 +122,7 @@ export function TaskListSummary({
           })}
           className={cn(
             'rounded-lg px-3 py-2 text-start transition-colors',
-            activeStatus === 'IN_PROGRESS' ? 'bg-info/10' : 'hover:bg-muted/60',
+            activeStatus === 'IN_PROGRESS' ? 'bg-info/10 ring-1 ring-inset ring-info/40' : 'hover:bg-muted/60',
           )}
           onClick={() => onStatusClick('IN_PROGRESS')}
         >
@@ -141,7 +141,7 @@ export function TaskListSummary({
           aria-label={t('tasks.summary.filterOverdue')}
           className={cn(
             'rounded-lg px-3 py-2 text-start transition-colors',
-            overdueActive ? 'bg-destructive/10' : 'hover:bg-muted/60',
+            overdueActive ? 'bg-destructive/10 ring-1 ring-inset ring-destructive/40' : 'hover:bg-muted/60',
           )}
           onClick={onOverdueClick}
         >
@@ -272,3 +272,4 @@ export function TaskListSummary({
     </CollapsibleSection>
   )
 }
+

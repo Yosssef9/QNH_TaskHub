@@ -3,6 +3,8 @@ import { AlertTriangle, CalendarClock, Pencil } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 
+import { EmployeeAvatar } from '@/components/shared/EmployeeAvatar'
+import { StableRegion } from '@/components/shared/StableRegion'
 import { DatePicker } from '@/components/shared/DatePicker'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -42,11 +44,11 @@ function EstimateValue({
   }, [estimate.expectedFinishDate])
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-sm">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-sm">
       {showUserName ? (
-        <span className="text-muted-foreground text-xs">{estimate.userName}:</span>
-      ) : null}
-      <span className={cn('font-medium', late && 'text-amber-700 dark:text-amber-400')}>
+        <span className="flex min-w-0 items-center gap-1.5"><EmployeeAvatar name={estimate.userName} className="size-6"/><span className="break-words text-xs font-medium [overflow-wrap:anywhere]">{estimate.userName}</span></span>
+      ) : <span/>}
+      <div className="flex min-w-24 items-center justify-end gap-1"><span className={cn('text-xs tabular-nums', !estimate.expectedFinishDate && 'text-muted-foreground', estimate.expectedFinishDate && 'font-medium', late && 'text-amber-700 dark:text-amber-400')}>
         {dateLabel(estimate.expectedFinishDate, i18n.language, t('expectedFinish.notSet'))}
       </span>
       {late ? (
@@ -61,13 +63,13 @@ function EstimateValue({
         }}>
           <PopoverTrigger asChild>
             <Button type="button" variant="ghost" size="icon"
-              className="text-muted-foreground hover:text-foreground size-7 shrink-0"
+              className="text-muted-foreground hover:text-foreground size-7 shrink-0 rounded-md focus-visible:ring-inset"
               aria-label={t('expectedFinish.edit')} disabled={saving}>
               <Pencil className="size-3.5" />
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" sideOffset={8} className="w-[min(19rem,calc(100vw-2rem))] space-y-3 p-3">
-            <DatePicker label={t('expectedFinish.label')} labelPlacement="above"
+            <DatePicker compact label={t('expectedFinish.label')} labelPlacement="above"
               value={draft} onChange={setDraft} disabled={saving} />
             <div className="flex flex-wrap items-center justify-end gap-2">
               {draft && <Button type="button" variant="ghost" size="sm"
@@ -82,7 +84,7 @@ function EstimateValue({
             </div>
           </PopoverContent>
         </Popover>
-      ) : null}
+      ) : null}</div>
     </div>
   )
 }
@@ -113,15 +115,15 @@ export function ExpectedFinishInline({
   return (
     <div className={cn(
       'min-w-0 py-1',
-      compact ? 'text-xs' : 'border-b py-3 last:border-b-0',
+      compact ? 'text-xs' : 'border-b py-2 last:border-b-0',
     )}>
       <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
         <CalendarClock className="size-3.5 shrink-0" />
         {t('expectedFinish.label')}
       </div>
-      <div className={cn('min-w-0', !compact && 'ps-5')}>
+      <StableRegion><div className="max-h-64 divide-y overflow-y-auto overscroll-contain mt-1">
         {estimates.map((estimate) => (
-          <EstimateValue key={`${estimate.assigneeUserId}-${estimate.id ?? 'unset'}`}
+          <EstimateValue key={estimate.assigneeUserId}
             estimate={estimate} showUserName={Boolean(query.data?.canViewAll)}
             saving={save.isPending}
             onSave={(date, onSuccess) => save.mutate({ subtaskId, date }, {
@@ -133,7 +135,8 @@ export function ExpectedFinishInline({
             })}
           />
         ))}
-      </div>
+      </div></StableRegion>
     </div>
   )
 }
+

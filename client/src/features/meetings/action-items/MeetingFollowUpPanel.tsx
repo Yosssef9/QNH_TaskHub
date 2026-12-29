@@ -1,3 +1,4 @@
+import { taskSurfaceClick } from '@/components/shared/task-surface'
 import {
   CalendarPlus2,
   CheckCircle2,
@@ -179,7 +180,7 @@ function ActionItemPreviewRow({
       role="button"
       tabIndex={0}
       aria-label={t('tasks.details.open', { title: item.title })}
-      onClick={onOpen}
+      onClick={taskSurfaceClick(onOpen)}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault()
@@ -1248,6 +1249,7 @@ export function MeetingFollowUpPanel({
     </div>
   )
 }
+
 
 
 

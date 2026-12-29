@@ -1,3 +1,4 @@
+import { employeeSearch, employeeSearchPredicate } from '../../shared/utils/employee-search.js';
 import type { DatabaseTransaction } from "../../database/types.js";
 import { getDatabasePool, sql } from "../../database/sql.js";
 import { ensureUserFoundationInTransaction } from "../auth/auth.repository.js";
@@ -176,7 +177,7 @@ function accessSortExpression(sortBy: AccessSortBy, alias: string, accessAlias: 
 export async function listAccessUsers(query: AccessListQuery): Promise<AccessUserRecordsPage> {
   const pool = await getDatabasePool();
   const offset = (query.page - 1) * query.pageSize;
-  const search = query.search?.trim() || null;
+  const {search,exactCode} = employeeSearch(query.search?.trim() || null);
   const filters = accessFilterClause("portal", "access");
   const sortExpression = accessSortExpression(query.sortBy, "portal", "access");
   const sortDirection = query.sortDirection === "desc" ? "DESC" : "ASC";
@@ -185,6 +186,7 @@ export async function listAccessUsers(query: AccessListQuery): Promise<AccessUse
     pool
       .request()
       .input("search", sql.NVarChar(100), search)
+      .input("exactCode", sql.Bit, exactCode)
       .input("roleFilter", sql.VarChar(20), query.role)
       .input("statusFilter", sql.VarChar(20), query.status)
       .input("procurementFilter", sql.VarChar(20), query.procurement)
@@ -211,12 +213,7 @@ export async function listAccessUsers(query: AccessListQuery): Promise<AccessUse
       FROM dbo.users AS portal
       LEFT JOIN dbo.TM_user_access AS access ON access.portal_user_id = portal.USER_ID
       WHERE portal.IS_ACTIVE = 1
-        AND (
-          @search IS NULL
-          OR portal.USER_CODE LIKE N'%' + @search + N'%'
-          OR portal.USER_NAME LIKE N'%' + @search + N'%'
-          OR portal.email LIKE N'%' + @search + N'%'
-        )
+        AND ${employeeSearchPredicate('portal',true)}
         ${filters}
   ORDER BY ${sortExpression} ${sortDirection}, portal.USER_ID ASC
       OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
@@ -226,12 +223,7 @@ export async function listAccessUsers(query: AccessListQuery): Promise<AccessUse
       FROM dbo.users AS portal
       LEFT JOIN dbo.TM_user_access AS access ON access.portal_user_id = portal.USER_ID
       WHERE portal.IS_ACTIVE = 1
-        AND (
-          @search IS NULL
-          OR portal.USER_CODE LIKE N'%' + @search + N'%'
-          OR portal.USER_NAME LIKE N'%' + @search + N'%'
-          OR portal.email LIKE N'%' + @search + N'%'
-        )
+        AND ${employeeSearchPredicate('portal',true)}
         ${filters};
     `),
   ]);
@@ -510,5 +502,6 @@ export const accessRepository = {
   ensureContractSettingsInTransaction,
   findDelegationParticipantForUpdate,
 };
+
 
 

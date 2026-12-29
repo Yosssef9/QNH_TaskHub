@@ -350,27 +350,27 @@ export const collaborationRepository = {
         FROM @changes JOIN dbo.users actor ON actor.USER_ID=@actorId;
       `);
   },
-  async snapshot(taskId:number,actorId:number,ownerId:number):Promise<unknown>{
+  async snapshot(taskId:number,actorId:number,ownerId:number, oversight=false):Promise<unknown>{
     const pool=await getDatabasePool();
     const [members,notes,files,modes]=await Promise.all([
-      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
+      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId).input('oversight',sql.Bit,oversight)
         .query(`SELECT a.id,a.task_id AS taskId,a.subtask_id AS subtaskId,a.assignee_user_id AS userId,
           a.state,a.is_active AS isActive,a.completed_at_utc AS completedAtUtc,a.assigned_at_utc AS assignedAtUtc,
           a.proxy_user_id AS proxyUserId,COALESCE(proxyPerson.USER_NAME,proxyPerson.USER_CODE) AS proxyName,
           p.USER_NAME AS userName,p.USER_CODE AS userCode,p.email
           FROM dbo.TM_collaboration_assignments a JOIN dbo.users p ON p.USER_ID=a.assignee_user_id
           LEFT JOIN dbo.users proxyPerson ON proxyPerson.USER_ID=a.proxy_user_id
-          WHERE a.task_id=@taskId AND (@actorId=@ownerId OR ${snapshotAssignmentReadPredicate})
+          WHERE a.task_id=@taskId AND (@actorId=@ownerId OR @oversight=1 OR ${snapshotAssignmentReadPredicate})
           ORDER BY a.subtask_id,a.id;`),
-      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
+      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId).input('oversight',sql.Bit,oversight)
         .query(`SELECT e.id,e.assignment_id AS assignmentId,e.note,e.created_at_utc AS createdAtUtc,e.edited_at_utc AS editedAtUtc,e.edit_version AS editVersion,
           e.author_user_id AS authorUserId,author.USER_NAME AS authorName
           FROM dbo.TM_collaboration_work_entries e JOIN dbo.TM_collaboration_assignments a ON a.id=e.assignment_id
           LEFT JOIN dbo.users author ON author.USER_ID=e.author_user_id
           WHERE a.task_id=@taskId AND e.deleted_at_utc IS NULL
-            AND (@actorId=@ownerId OR ${snapshotAssignmentReadPredicate})
+            AND (@actorId=@ownerId OR @oversight=1 OR ${snapshotAssignmentReadPredicate})
           ORDER BY e.created_at_utc,e.id;`),
-      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
+      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId).input('oversight',sql.Bit,oversight)
         .query(`SELECT f.id,f.assignment_id AS assignmentId,f.work_entry_id AS workEntryId,f.original_file_name AS originalFileName,
           f.size_bytes AS sizeBytes,f.mime_type AS mimeType, f.file_extension AS fileExtension,
           f.uploaded_by_user_id AS uploadedByUserId,
@@ -379,18 +379,18 @@ export const collaborationRepository = {
           FROM dbo.TM_collaboration_files f JOIN dbo.TM_collaboration_assignments a ON a.id=f.assignment_id
           LEFT JOIN dbo.users uploader ON uploader.USER_ID=f.uploaded_by_user_id
           WHERE a.task_id=@taskId AND f.deleted_at_utc IS NULL
-            AND (@actorId=@ownerId OR ${snapshotAssignmentReadPredicate})
+            AND (@actorId=@ownerId OR @oversight=1 OR ${snapshotAssignmentReadPredicate})
           ORDER BY f.uploaded_at_utc,f.id;`),
-      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
+      pool.request().input('taskId',sql.BigInt,taskId).input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId).input('oversight',sql.Bit,oversight)
         .query(`SELECT subtask_id AS subtaskId,assignment_mode AS mode
         FROM dbo.TM_collaboration_subtask_modes mode WHERE mode.task_id=@taskId
-          AND (@actorId=@ownerId OR EXISTS (SELECT 1 FROM dbo.TM_collaboration_assignments assignment
+          AND (@actorId=@ownerId OR @oversight=1 OR EXISTS (SELECT 1 FROM dbo.TM_collaboration_assignments assignment
             WHERE assignment.task_id=@taskId AND assignment.subtask_id=mode.subtask_id
               AND (assignment.assignee_user_id=@actorId OR assignment.proxy_user_id=@actorId)
               AND assignment.is_active=1));`),
     ]);
     const progress=await pool.request().input('taskId',sql.BigInt,taskId)
-      .input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId)
+      .input('actorId',sql.Int,actorId).input('ownerId',sql.Int,ownerId).input('oversight',sql.Bit,oversight)
       .query<{scopeId:number|null;total:number;completed:number}>(`
       SELECT a.subtask_id scopeId,COUNT(*) total,
         SUM(CASE WHEN a.state='DONE' THEN 1 ELSE 0 END) completed
@@ -398,7 +398,7 @@ export const collaborationRepository = {
       WHERE a.task_id=@taskId AND a.is_active=1
         AND (a.subtask_id IS NULL OR EXISTS (SELECT 1 FROM dbo.TM_subtasks child
           WHERE child.id=a.subtask_id AND child.deleted_at_utc IS NULL))
-        AND (@actorId=@ownerId OR a.subtask_id IS NULL OR EXISTS(
+        AND (@actorId=@ownerId OR @oversight=1 OR a.subtask_id IS NULL OR EXISTS(
           SELECT 1 FROM dbo.TM_collaboration_assignments member
           WHERE member.task_id=@taskId AND member.subtask_id=a.subtask_id
             AND (member.assignee_user_id=@actorId OR member.proxy_user_id=@actorId) AND member.is_active=1))
@@ -466,6 +466,7 @@ export const collaborationRepository = {
     return result.recordset[0]!.id;
   },
 };
+
 
 
 

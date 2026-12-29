@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   changeTaskStatus,
@@ -66,7 +66,7 @@ export function useTasks(
           if ('kpiInstanceId' in container) return getKpiTasks(container.kpiInstanceId, filters)
           return getAllKpiTasks(filters)
         },
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => JSON.stringify(query?.queryKey[1]) === JSON.stringify(container) ? previous : undefined,
   })
 }
 
@@ -82,6 +82,7 @@ function useTaskMutation<TVariables>(mutationFn: (variables: TVariables) => Prom
         queryClient.invalidateQueries({ queryKey: ['kpis'] }),
         queryClient.invalidateQueries({ queryKey: ['work-cycles'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['oversight','tasks'] }),
         queryClient.invalidateQueries({ queryKey: ['assigned-action-items'] }),
         queryClient.invalidateQueries({ queryKey: ['general-assignments'] }),
         queryClient.invalidateQueries({ queryKey: ['collaboration'] }),
@@ -121,6 +122,7 @@ export function useTaskDetails(taskId: number | null) {
     queryKey: [...taskQueryRoot, 'details', taskId],
     queryFn: () => getTaskDetails(taskId!),
     enabled: taskId !== null,
+    refetchInterval: query => query.state.data?.oversightPermission ? 30_000 : false,
   })
 }
 
@@ -182,4 +184,5 @@ export function useUploadAttachment() {
 export function useDeleteAttachment() {
   return useTaskMutation(deleteAttachment)
 }
+
 

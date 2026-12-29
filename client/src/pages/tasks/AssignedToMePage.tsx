@@ -1,3 +1,5 @@
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs'
+import { taskSurfaceClick } from '@/components/shared/task-surface'
 import { useQuery } from '@tanstack/react-query'
 import { Circle } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -483,14 +485,8 @@ export function AssignedToMePage() {
         description={t('tasks.assignedToMe.description')}
       />
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('tasks.assignment.source')}>
-        {(['ALL','MEETING','GENERAL'] as const).map(value => <Button key={value}
-          variant={source === value ? 'default' : 'outline'}
-          aria-pressed={source === value}
-          onClick={() => { setSource(value); setPage(1); setGeneralPage(1); setMeetingId(undefined); setGroupBy('NONE'); setSortBy('assignedAt') }}>
-          {t(`tasks.assignment.source${value}`)}
-        </Button>)}
-      </div>
+      <SegmentedTabs label={t('tasks.assignment.source')} value={source} options={(['ALL','MEETING','GENERAL'] as const).map(value=>({value,label:t(`tasks.assignment.source${value}`)}))}
+        onChange={value=>{setSource(value);setPage(1);setGeneralPage(1);setMeetingId(undefined);setGroupBy('NONE');setSortBy('assignedAt')}}/>
 
       {source === 'MEETING' && query.data ? (
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-5">
@@ -687,7 +683,7 @@ export function AssignedToMePage() {
                 <div role="button" tabIndex={0}
                   className={cn('hover:border-primary/35 focus-visible:ring-primary relative w-full cursor-pointer rounded-xl border border-s-[3px] p-4 text-start shadow-sm focus-visible:ring-2 focus-visible:outline-none sm:p-5',
                     item.teamTask ? 'border-primary/25 border-s-primary/70 bg-primary/[0.025]' : item.teamRoster?.length ? 'border-s-muted-foreground/35 bg-card' : 'border-s-transparent bg-card')}
-                  onClick={() => openTask(item.taskId)}
+                  onClick={taskSurfaceClick(()=>openTask(item.taskId))}
                   onKeyDown={event => {if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault();openTask(item.taskId) }}}>
                   <TaskCardLayout
                     title={<div className="min-w-0 space-y-1">
@@ -745,6 +741,7 @@ export function AssignedToMePage() {
     </div>
   )
 }
+
 
 
 

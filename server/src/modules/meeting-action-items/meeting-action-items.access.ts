@@ -18,7 +18,11 @@ import type {
   MeetingActionItemContext,
 } from "./meeting-action-items.types.js";
 
+import { oversightRepository } from "../oversight/oversight.repository.js";
+import { oversightCapabilities, type OversightPermission } from "../oversight/oversight.policy.js";
+
 export interface ResolvedTaskAccess {
+  oversightPermission?: OversightPermission;
   ownerUserId: number;
   context: MeetingActionItemContext | null;
   capabilities: MeetingActionItemCapabilities;
@@ -76,7 +80,7 @@ const actionViewerCapabilities: MeetingActionItemCapabilities = {
   canDeleteRestoreTask: false,
 };
 
-export async function resolveTaskAccess(
+async function resolveExistingTaskAccess(
   actorUserId: number,
   taskId: number,
   includeDeleted = false,
@@ -241,3 +245,25 @@ export async function resolveTaskAccess(
 
 
 
+
+
+/** Oversight adds a narrow, live relationship without impersonating an owner.
+ * Existing direct execution/share/meeting grants are independent. */
+export async function resolveTaskAccess(
+  actorUserId: number, taskId: number, includeDeleted = false, transaction?: DatabaseTransaction,
+): Promise<ResolvedTaskAccess | null> {
+  const existing = await resolveExistingTaskAccess(actorUserId,taskId,includeDeleted,transaction);
+  if (includeDeleted || existing?.ownerUserId === actorUserId || existing?.context) return existing;
+  const oversight = await oversightRepository.grant(taskId,actorUserId,transaction);
+  if (!oversight) return existing;
+  const collaborationActive = existing?.collaborationActive ?? await collaborationRepository.active(taskId,transaction);
+  return {
+    ...existing,
+    ownerUserId:oversight.ownerUserId,
+    context:null,
+    generalAssignment:existing?.generalAssignment ?? await generalTaskAssignmentsRepository.findContext(taskId,transaction),
+    collaborationActive,
+    oversightPermission:oversight.permission,
+    capabilities:oversightCapabilities(oversight.permission,existing?.capabilities),
+  };
+}

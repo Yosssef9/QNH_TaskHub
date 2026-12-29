@@ -1,3 +1,5 @@
+import { SegmentedTabs } from '@/components/shared/SegmentedTabs'
+import { taskSurfaceClick } from '@/components/shared/task-surface'
 import { useQuery } from '@tanstack/react-query'
 import {
   CalendarDays,
@@ -696,10 +698,11 @@ export function TaskList({ listId, lists, instance, cycle, cycles }: Props) {
       />
 
       {!isKpiMode ? (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('taskGroups.layout')}>
-          <Button size="sm" variant={taskLayout==='GROUPED'?'default':'outline'} onClick={()=>setTaskLayout('GROUPED')} aria-pressed={taskLayout==='GROUPED'}>{t('taskGroups.groupedView')}</Button>
-          <Button size="sm" variant={taskLayout==='ALL'?'default':'outline'} onClick={()=>setTaskLayout('ALL')} aria-pressed={taskLayout==='ALL'}>{t('taskGroups.allTasks')}</Button>
-          <Button size="sm" variant={taskLayout==='TREE'?'default':'outline'} onClick={()=>setTaskLayout('TREE')} aria-pressed={taskLayout==='TREE'}><Network className="size-4" />{t('taskGroups.treeView')}</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedTabs label={t('taskGroups.layout')} value={taskLayout} onChange={setTaskLayout} options={[
+            {value:'GROUPED',label:t('taskGroups.groupedView')},{value:'ALL',label:t('taskGroups.allTasks')},
+            {value:'TREE',label:<><Network className="size-4"/>{t('taskGroups.treeView')}</>},
+          ]}/>
           {groupsQuery.data?.groups.length ? <span className="text-muted-foreground text-xs">{groupsQuery.data.groups.length} {t('taskGroups.title')}</span>:null}
         </div>
       ):null}
@@ -765,7 +768,7 @@ export function TaskList({ listId, lists, instance, cycle, cycles }: Props) {
                               role="button"
                               tabIndex={0}
                               aria-label={t('tasks.details.open', { title: task.title })}
-                              onClick={() => setDetailsTaskId(task.id)}
+                              onClick={taskSurfaceClick(()=>setDetailsTaskId(task.id))}
                               onKeyDown={(event) => {
                                 if (
                                   event.target === event.currentTarget &&
@@ -1130,6 +1133,7 @@ export function TaskList({ listId, lists, instance, cycle, cycles }: Props) {
     </div>
   )
 }
+
 
 
 

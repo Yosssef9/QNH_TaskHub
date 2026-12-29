@@ -341,13 +341,14 @@
 .ui-popover-motion[data-state='open'],
 .ui-popover-motion[data-state='delayed-open'],
 .ui-popover-motion[data-state='instant-open'] {
-  animation: ui-popover-in 150ms ease-out;
-  transform-origin: var(--radix-popover-content-transform-origin, center);
+  animation: ui-popover-in 190ms cubic-bezier(.22,1,.36,1);
+  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, center));
 }
 
 .ui-popover-motion[data-state='closed'] {
-  animation: ui-popover-out 120ms ease-in;
-  transform-origin: var(--radix-popover-content-transform-origin, center);
+  animation: ui-popover-out 150ms ease-in;
+  pointer-events: none;
+  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, center));
 }
 
 .ui-drawer-motion {
@@ -376,3 +377,43 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+
+
+/* Shared tab and task-surface interaction tokens; reduced motion uses the existing global rule. */
+[role="tab"] { transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+[role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+[role="tabpanel"], .ui-tab-content { animation: ui-fade-in 190ms cubic-bezier(.22,1,.36,1); }
+.task-surface { cursor: pointer; transition: background-color 160ms ease, box-shadow 160ms ease; }
+.task-surface:hover, .task-surface:focus-within { background-color: color-mix(in oklab, var(--primary) 5%, var(--card)); }
+@media (prefers-reduced-motion: reduce) {
+  [role="tab"], [role="tabpanel"], .ui-tab-content, .task-surface { animation: none; transition: none; }
+}
+
+@property --management-donut-a { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --management-donut-b { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --management-donut-c { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --management-donut-d { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.management-donut {
+  background: conic-gradient(#94a3b8 0% var(--management-donut-a), #0ea5e9 var(--management-donut-a) var(--management-donut-b), #10b981 var(--management-donut-b) var(--management-donut-c), #475569 var(--management-donut-c) var(--management-donut-d), var(--muted) var(--management-donut-d) 100%);
+  transition: --management-donut-a 260ms ease, --management-donut-b 260ms ease, --management-donut-c 260ms ease, --management-donut-d 260ms ease;
+}
+@media (prefers-reduced-motion: reduce) { .management-donut { transition: none; } }
+
+/* Collapse the actual layout, rather than hiding a fixed-height panel. */
+.ui-collapse { display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden;
+  transition:grid-template-rows 220ms cubic-bezier(.22,1,.36,1), opacity 180ms ease, visibility 0s linear 220ms; }
+.ui-collapse[data-open="true"] { grid-template-rows:1fr; opacity:1; visibility:visible; transition-delay:0s; }
+.ui-collapse-inner { min-height:0; overflow:hidden; }
+.ui-collapse[data-open="true"] > .ui-collapse-inner { overflow:clip; }
+tr.task-surface { background:var(--card); transition:background-color 150ms ease; }
+tr.task-surface:hover, tr.task-surface:focus-within { background:color-mix(in oklab,var(--primary) 5%,var(--card)); }
+tr.task-surface > td { background-color:inherit; transition:background-color 150ms ease; }
+@media (prefers-reduced-motion:reduce) { .ui-collapse, tr.task-surface, tr.task-surface > td { transition:none; } }
+.ui-stable-region { min-width:0; transition:height 220ms cubic-bezier(.22,1,.36,1); overflow:clip; }
+@media (prefers-reduced-motion:reduce) { .ui-stable-region { transition:none; } }
+
+/* Content enters with restrained movement; accordion exits retain their measured geometry. */
+@keyframes ui-tab-enter { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+[role="tabpanel"], .ui-tab-content { animation:ui-tab-enter 180ms cubic-bezier(.22,1,.36,1); }
+@media (prefers-reduced-motion:reduce) { [role="tabpanel"],.ui-tab-content{animation:none;} }

@@ -99,7 +99,7 @@ export function useSupplierItemPrices(
     queryKey: [...suppliersQueryKey, 'item-prices', supplierId, query],
     queryFn: () => getSupplierItemPrices(supplierId as number, query),
     enabled: supplierId !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, former) => supplierId !== null && former?.queryKey[2] === supplierId ? previous : undefined,
     retry: false,
   })
 }
@@ -148,4 +148,5 @@ export function supplierInputFromSupplier(supplier: Supplier): SupplierInput {
     email: supplier.email,
   }
 }
+
 

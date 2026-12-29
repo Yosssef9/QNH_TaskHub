@@ -1,3 +1,5 @@
+import { i18n } from '@/i18n'
+import { taskActivityLabel } from './task-activity-details'
 import { describe, expect, it } from 'vitest'
 import { taskActivityDetails } from './task-activity-details'
 import type { TaskActivity } from '../types/task.types'
@@ -18,4 +20,15 @@ describe('Task activity historic subtask labels',()=>{
   it('does not invent a subtask for a main-task event',()=>{
     expect(taskActivityDetails(record({subtaskId:null}),[{id:11,title:'Firewall'}]).subtaskTitle).toBeNull()
   })
+})
+
+
+
+it('localizes proxy events and falls back to a friendly activity label for unknown historical codes',async()=>{
+  await i18n.changeLanguage('en')
+  expect(taskActivityLabel(i18n.t,'TASK_PROXY_ASSIGNED')).toBe('Task proxy assigned')
+  expect(taskActivityLabel(i18n.t,'UNKNOWN_LEGACY_EVENT')).toBe('Task activity recorded')
+  await i18n.changeLanguage('ar')
+  expect(taskActivityLabel(i18n.t,'TASK_PROXY_REMOVED')).toBe('تم إلغاء تفويض المهمة')
+  expect(taskActivityLabel(i18n.t,'UNKNOWN_LEGACY_EVENT')).toBe('تم تسجيل نشاط على المهمة')
 })

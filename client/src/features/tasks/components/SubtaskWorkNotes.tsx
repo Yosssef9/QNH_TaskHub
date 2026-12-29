@@ -27,7 +27,7 @@ export function SubtaskWorkNotes({ item, actions, historical = false, renderAtta
   const { t } = useTranslation()
   const entries = item.workNoteEntries ?? []
   if (!item.workNotes && !entries.length && !editable) return null
-  return <div className="border-border/80 space-y-3 border-t px-4 py-3">
+  return <div className="border-border/60 space-y-2 border-t px-3 py-2.5">
     <p className="text-muted-foreground text-xs font-semibold">{t(historical ? 'tasks.assignment.historicalWorkNotes' : 'tasks.assignment.workNotes')}</p>
     <WorkHistoryList entries={originalWorkHistory(entries)} legacy={item.workNotes ?? null} main={false}
       originalReadOnly={historical} renderAttachments={entry => renderAttachments?.(entry.id)}
@@ -39,6 +39,7 @@ export function SubtaskWorkNotes({ item, actions, historical = false, renderAtta
       auditHint="tasks.workNoteActions.auditHint" onAdd={editable.onAdd} />}
   </div>
 }
+
 
 
 

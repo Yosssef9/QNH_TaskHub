@@ -1,3 +1,4 @@
+import { taskSurfaceClick } from '@/components/shared/task-surface'
 import { CalendarDays, Check, Circle, ListChecks, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import toast from 'react-hot-toast'
@@ -78,7 +79,7 @@ export function MeetingActionTaskCard({
       role="button"
       tabIndex={0}
       aria-label={t('tasks.details.open', { title: item.title })}
-      onClick={onOpen}
+      onClick={taskSurfaceClick(onOpen)}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault()
@@ -249,6 +250,7 @@ export function MeetingActionTaskCard({
     </div>
   )
 }
+
 
 
 

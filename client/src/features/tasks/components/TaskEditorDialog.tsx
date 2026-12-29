@@ -71,6 +71,7 @@ type Props = {
   initialGroupId?: number | null
   allowListSelectionOnCreate?: boolean
   onSaved?: () => void
+  oversightEdit?: boolean
 } & (
   | { listId?: number; lists: PersonalList[]; instance?: never; cycle?: never; cycles?: never }
   | { instance: KpiInstance; listId?: never; lists?: never; cycle?: never; cycles?: never }
@@ -94,6 +95,7 @@ export function TaskEditorDialog({
   initialGroupId,
   allowListSelectionOnCreate = false,
   onSaved,
+  oversightEdit = false,
 }: Props) {
   const { t } = useTranslation()
   const [tagIds,setTagIds]=useState<number[]>(task?.tags?.map(x=>x.id)??[])
@@ -252,7 +254,7 @@ export function TaskEditorDialog({
       description: values.description ?? null,
       priority: values.priority,
       startDate: values.startDate ?? null,
-      ...(!isKpiTask && !task?.meetingActionItem ? {groupId:values.groupId??null} : {}),
+      ...(!oversightEdit && !isKpiTask && !task?.meetingActionItem ? {groupId:values.groupId??null} : {}),
     }
 
     let taskValues: SaveTaskInput
@@ -273,10 +275,10 @@ export function TaskEditorDialog({
       taskValues = {
         ...baseValues,
         dueDate: values.dueDate ?? null,
-        tagIds,
+        ...(!oversightEdit ? {tagIds} : {}),
         ...(!task && assigneeUserIds.length===1 ? {assigneeUserId:assigneeUserIds[0]!} : {}),
         ...(!task && assigneeUserIds.length>1 ? {assigneeUserIds} : {}),
-        ...(task && values.listId ? { listId: values.listId } : {}),
+        ...(!oversightEdit && task && values.listId ? { listId: values.listId } : {}),
       }
     }
 
@@ -457,7 +459,7 @@ export function TaskEditorDialog({
                 <p className="text-muted-foreground text-xs">{t('tasks.assignment.optionalHint')}</p>
               </div>
             ) : null}
-            {!isKpiTask && groupQuery.data?.groups.length ? (
+            {!oversightEdit && !isKpiTask && groupQuery.data?.groups.length ? (
               <Controller name="groupId" control={control} render={({field})=>(
                 <div className="space-y-1.5 sm:col-span-2">
                   <label className="text-sm font-medium">{t('taskGroups.select')}</label>
@@ -465,7 +467,7 @@ export function TaskEditorDialog({
                 </div>
               )}/>
             ) : null}
-            {!isKpiTask ? <div className="space-y-1.5 sm:col-span-2">
+            {!oversightEdit && !isKpiTask ? <div className="space-y-1.5 sm:col-span-2">
               <label className="text-sm font-medium">{t('tags.title')}</label>
               <TagPicker value={tagIds} onChange={setTagIds} disabled={pending}/>
             </div>:null}
@@ -493,7 +495,7 @@ export function TaskEditorDialog({
               )}
             />
 
-            {(task || allowListSelectionOnCreate) && !isKpiTask ? (
+            {!oversightEdit && (task || allowListSelectionOnCreate) && !isKpiTask ? (
               <Controller
                 name="listId"
                 control={control}
@@ -648,6 +650,7 @@ export function TaskEditorDialog({
     </Dialog>
   )
 }
+
 
 
 

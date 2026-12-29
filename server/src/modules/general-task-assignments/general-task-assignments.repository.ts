@@ -1,3 +1,4 @@
+import { employeeSearch, employeeSearchPredicate } from '../../shared/utils/employee-search.js';
 import { getDatabasePool, sql } from "../../database/sql.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import type { DatabaseTransaction } from "../../database/types.js";
@@ -475,8 +476,9 @@ export async function listGeneralAssignments(actorUserId: number, page: number, 
 
 export async function listGeneralEligibleUsers(actorUserId:number,search:string,page:number,pageSize:number) {
   const pool=await getDatabasePool();
+  const criteria=employeeSearch(search);
   const result=await pool.request().input('actor',sql.Int,actorUserId)
-    .input('search',sql.NVarChar(120),search ? `%${search}%` : null)
+    .input('search',sql.NVarChar(120),criteria.search).input('exactCode',sql.Bit,criteria.exactCode)
     .input('offset',sql.Int,(page-1)*pageSize).input('limit',sql.Int,pageSize)
     .query<{userId:number;userCode:string;userName:string;email:string|null}>(`
     SELECT portal.USER_ID AS userId,portal.USER_CODE AS userCode,
@@ -484,9 +486,7 @@ export async function listGeneralEligibleUsers(actorUserId:number,search:string,
       portal.email AS email
     FROM dbo.users portal JOIN dbo.TM_user_access access ON access.portal_user_id=portal.USER_ID
     WHERE access.is_active=1 AND portal.IS_ACTIVE=1
-      AND (@search IS NULL OR LOWER(portal.USER_NAME) LIKE LOWER(@search)
-        OR LOWER(portal.USER_CODE) LIKE LOWER(@search)
-        OR LOWER(portal.email) LIKE LOWER(@search))
+      AND ${employeeSearchPredicate('portal',true)}
     ORDER BY portal.USER_NAME,portal.USER_ID OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;`);
   return {items:result.recordset,page,pageSize};
 }
@@ -504,6 +504,7 @@ export async function findEligibleGeneralTaskUser(userId: number) {
     WHERE portal.USER_ID=@userId AND portal.IS_ACTIVE=1 AND access.is_active=1;`);
   return result.recordset[0] ?? null;
 }
+
 
 
 

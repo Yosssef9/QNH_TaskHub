@@ -116,6 +116,8 @@ export interface TaskDetails {
   createdBy?: {userId:number;userName:string;userCode:string|null}|null;
   collaborationActive?: boolean;
   sharedPermission?: "VIEW" | "EDIT";
+  oversightPermission?: "READ_ONLY" | "EDIT";
+  oversightOwnerUserId?: number;
   task: PersonalTask;
   actionItem: MeetingActionItemContext | null;
   generalAssignment?: import("../general-task-assignments/general-task-assignments.repository.js").GeneralAssignmentContext | null;
@@ -127,6 +129,7 @@ export interface TaskDetails {
   activity: TaskActivity[];
   progress: { completed: number; total: number; percentage: number };
 }
+
 
 
 

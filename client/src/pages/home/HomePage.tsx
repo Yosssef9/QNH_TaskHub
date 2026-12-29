@@ -1,14 +1,18 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { motion, useReducedMotion } from 'motion/react'
+import { taskActivityLabel } from '@/features/tasks/components/task-activity-details'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Bell, CalendarClock, CalendarDays,
   CalendarPlus2, ClipboardList, FolderOpen, Inbox, Plus, RefreshCw,
   ShieldCheck, UsersRound, MessageCircleMore, Sparkles, ListPlus, UserRoundPlus, CheckCircle2, PencilLine, CalendarCheck2, Activity, ChevronDown,
   type LucideIcon,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
+import { getOversightScope } from '@/features/oversight/oversight.api'
+import { OversightTasksPanel } from '@/features/oversight/OversightTasksPanel'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useDiscussionsWhatsNew } from '@/features/announcements/DiscussionsWhatsNew'
@@ -39,10 +43,25 @@ function formattedDate(date: string, locale: string) {
 }
 
 export function HomePage() {
+  const workspaceIndicatorId=useId()
+  const reduceTabMotion=useReducedMotion()
   const {t,i18n} = useTranslation()
   const locale = i18n.language.startsWith('ar')?'ar-SA':'en-SA'
   const Arrow = i18n.dir()==='rtl'?ArrowLeft:ArrowRight
   const user = useCurrentUser().data
+  const [params,setParams]=useSearchParams()
+  const queryClient=useQueryClient()
+  const management=useQuery({queryKey:['oversight','scope',user?.user.userId],queryFn:getOversightScope,enabled:Boolean(user),refetchInterval:30000,staleTime:0})
+  const canManage=Boolean(!management.isError&&management.data?.canManage)
+  const preferenceKey=`taskhub:home-workspace:${user?.user.userId??'guest'}`
+  let remembered:string|null=null
+  try { remembered=localStorage.getItem(preferenceKey) } catch { /* optional preference */ }
+  const activeWorkspace=canManage&&(params.get('workspace')??remembered)==='management'?'management':'personal'
+  const initialGroup=Number(params.get('group'))||null
+  function switchWorkspace(workspace:'personal'|'management') {
+    try {localStorage.setItem(preferenceKey,workspace)} catch { /* optional preference */ }
+    const next=new URLSearchParams(params);next.set('workspace',workspace);next.delete('group');setParams(next,{replace:true})
+  }
   const whatsNew = useDiscussionsWhatsNew()
   const lists = useLists()
   const listCounts = useQuery({queryKey:['dashboard','list-summaries'],queryFn:getDashboardListSummaries,staleTime:30_000,refetchInterval:60_000})
@@ -77,6 +96,7 @@ export function HomePage() {
     {key:'overdue' as const,label:t('workDashboard.overdue'),value:dashboard.data?.summary.overdue??0,icon:AlertTriangle,tone:'bg-red-500/10 text-red-700 dark:text-red-300'},
   ]
   function refreshDashboard() {
+    if(activeWorkspace==='management'){void management.refetch();void queryClient.invalidateQueries({queryKey:['oversight','tasks']});return}
     void dashboard.refetch();void delegated.refetch();void activity.refetch();void meetings.refetch();
     void lists.refetch();void listCounts.refetch();void discussionUnread.refetch()
   }
@@ -84,19 +104,28 @@ export function HomePage() {
   return <div className="w-full min-w-0 space-y-4 pb-10">
     <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
       <div className="min-w-0">
-        <p className="text-primary text-xs font-semibold">{t('workDashboard.eyebrow')}</p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{t('home.title',{name:user?.user.userName??t('home.fallbackName')})}</h1>
-        <p className="text-muted-foreground mt-1 text-sm">{t('workDashboard.welcomeSubtitle')}</p>
+        <p className="text-primary text-xs font-semibold">{activeWorkspace==='management'?t('oversight.managementWorkspace'):t('workDashboard.eyebrow')}</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{activeWorkspace==='management'?t('management.title'):t('home.title',{name:user?.user.userName??t('home.fallbackName')})}</h1>
+        {activeWorkspace==='personal'&&<p className="text-muted-foreground mt-1 text-sm">{t('workDashboard.welcomeSubtitle')}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="bg-card text-muted-foreground hidden rounded-lg border px-3 py-2 text-xs font-medium md:inline-flex"><CalendarDays className="me-2 size-4"/>{formattedDate(today,locale)}</span>
-        <Button size="sm" onClick={()=>setCreateTaskOpen(true)} disabled={!lists.data?.length}><Plus className="size-4"/>{t('workDashboard.newTask')}</Button>
+        {activeWorkspace==='personal'&&<><Button size="sm" onClick={()=>setCreateTaskOpen(true)} disabled={!lists.data?.length}><Plus className="size-4"/>{t('workDashboard.newTask')}</Button>
         {canCreateMeeting?<Button size="sm" variant="outline" onClick={()=>setCreateMeetingOpen(true)}><CalendarPlus2 className="size-4"/>{t('home.newMeetingAction')}</Button>:null}
-        <Link to="/calendar" className="hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold"><CalendarDays className="size-4"/>{t('workDashboard.calendar')}</Link>
-        <Button size="sm" variant="ghost" onClick={refreshDashboard} aria-label={t('workDashboard.refresh')}><RefreshCw className={cn('size-4',dashboard.isFetching&&'animate-spin')}/></Button>
+        <Link to="/calendar" className="hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold"><CalendarDays className="size-4"/>{t('workDashboard.calendar')}</Link></>}
+        <Button size="sm" variant="ghost" onClick={refreshDashboard} aria-label={t('workDashboard.refresh')}><RefreshCw className={cn('size-4',(activeWorkspace==='management'?management.isFetching:dashboard.isFetching)&&'animate-spin')}/></Button>
       </div>
     </header>
 
+    {canManage&&<div className="border-b"><div role="tablist" aria-label={t('oversight.workspaces')} className="flex gap-2">
+      {(['personal','management'] as const).map(workspace=><button key={workspace} id={`home-${workspace}-tab`} role="tab" aria-selected={activeWorkspace===workspace} aria-controls={`home-${workspace}-panel`} type="button" tabIndex={activeWorkspace===workspace?0:-1}
+        onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'personal':event.key==='End'?'management':workspace==='personal'?'management':'personal';switchWorkspace(next);document.getElementById(`home-${next}-tab`)?.focus()}}}
+        onClick={()=>switchWorkspace(workspace)} className={cn('relative flex items-center gap-2 border-b-2 border-transparent px-3 py-3 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none',activeWorkspace===workspace?'text-primary':'text-muted-foreground hover:text-foreground')}>
+        {activeWorkspace===workspace&&<motion.span aria-hidden="true" layoutId={workspaceIndicatorId} transition={reduceTabMotion?{duration:0}:{type:'spring',stiffness:460,damping:40}} className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-primary"/>}{workspace==='personal'?<Inbox className="size-4"/>:<UsersRound className="size-4"/>}{t(workspace==='personal'?'oversight.personalWorkspace':'oversight.managementWorkspace')}</button>)}
+    </div></div>}
+    {activeWorkspace==='management'&&management.data&&user?<div key="management" role="tabpanel" id="home-management-panel" aria-labelledby="home-management-tab">
+      <OversightTasksPanel key={initialGroup??'all'} scope={management.data} actorId={user.user.userId} initialGroup={management.data.groups.some(group=>group.id===initialGroup)?initialGroup:null}/>
+    </div>:<div key="personal" role={canManage?'tabpanel':undefined} id="home-personal-panel" aria-labelledby={canManage?'home-personal-tab':undefined} className="space-y-4">
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {kpis.map(({key,label,value,icon:Icon,tone})=><Link key={key} to={dashboardKpiDestination(key)}
         className="bg-card focus-visible:ring-ring hover:border-primary/40 hover:shadow-sm flex min-w-0 items-center gap-3 rounded-xl border p-3 shadow-xs transition-all hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:outline-none sm:p-4">
@@ -106,6 +135,7 @@ export function HomePage() {
         <Arrow className="text-muted-foreground size-4 shrink-0"/>
       </Link>)}
     </div>
+
 
     {/* RTL places the first column on the right: Meetings | Work Inbox | My Lists. */}
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2.7fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)_minmax(0,1fr)]">
@@ -170,11 +200,9 @@ export function HomePage() {
                 const href=event.kind==='MEETING'?`/meetings/${event.objectId}`
                   :event.ownerUserId===user?.user.userId&&event.listId?`/lists/${event.listId}?taskId=${event.objectId}`
                   :event.isShared?`/shared-tasks?tab=with&taskId=${event.objectId}`:`/assigned-to-me?taskId=${event.objectId}`
-                const label=(item:DashboardActivity)=>t(item.kind==='MEETING'
-                  ?`workDashboard.meetingEvents.${item.eventType}`:`tasks.details.activities.${item.eventType}`, {
-                    defaultValue:humanizeActivityType(item.eventType),
-                    assigneeName:item.affectedUserName??'',
-                  })
+                const label=(item:DashboardActivity)=>item.kind==='MEETING'
+                  ?t(`workDashboard.meetingEvents.${item.eventType}`, {defaultValue:humanizeActivityType(item.eventType)})
+                  :taskActivityLabel(t,item.eventType,item.affectedUserName)
                 return <article key={groupKey} className="border-border/80 bg-card hover:border-primary/30 min-w-0 rounded-xl border p-2.5 shadow-xs transition-colors">
                   <div className="flex min-w-0 items-start gap-2.5">
                     <span className={cn('mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg',activityTone(event))}>
@@ -254,8 +282,9 @@ export function HomePage() {
       </aside>
     </div>
 
+    </div>}
     {createMeetingOpen?<MeetingEditorDialog open mode={coordinator?'DIRECT':'REQUEST'} onOpenChange={setCreateMeetingOpen}/>:null}
-    {createTaskOpen&&lists.data?.length?<TaskEditorDialog open onOpenChange={setCreateTaskOpen} lists={lists.data} allowListSelectionOnCreate onSaved={()=>{void dashboard.refetch();void delegated.refetch();void listCounts.refetch()}}/>:null}
+    {createTaskOpen&&lists.data?.length?<TaskEditorDialog open onOpenChange={setCreateTaskOpen} lists={lists.data} allowListSelectionOnCreate onSaved={()=>{void dashboard.refetch();void delegated.refetch();void listCounts.refetch();void queryClient.invalidateQueries({queryKey:['oversight','tasks']})}}/>:null}
     {manageListsOpen&&lists.data?<ListsManagerDialog open={manageListsOpen} lists={lists.data} onOpenChange={setManageListsOpen}/>:null}
   </div>
 }
@@ -295,4 +324,5 @@ function activityTone(event:DashboardActivity):string {
   if(event.eventType.includes('DELET')||event.eventType.includes('REMOV'))return 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
   return 'bg-primary/10 text-primary'
 }
+
 
