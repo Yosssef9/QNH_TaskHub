@@ -16,6 +16,11 @@ vi.mock('@/features/tasks/hooks/use-tasks',()=>({useTaskDetails:()=>({isPending:
 function show(){return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><ThemeContext.Provider value={{theme:'light',resolvedTheme:'light',setTheme:()=>{}}}><MuiDateProvider><OversightTasksPanel scope={sampleScope} actorId={1}/></MuiDateProvider></ThemeContext.Provider></QueryClientProvider>)}
 beforeEach(async()=>{await i18n.changeLanguage('en');vi.mocked(getManagementDashboard).mockResolvedValue(sampleDashboard)})
 describe('management dashboard',()=>{
+  it('shows progressive loading count instead of monitoring pagination',async()=>{
+    show();await screen.findByText('Daily executive summary')
+    expect(screen.getByText(`Showing ${sampleDashboard.items.length} of ${sampleDashboard.counts.tableTotal} tasks`)).toBeInTheDocument()
+    expect(getManagementDashboard).toHaveBeenCalledWith(expect.objectContaining({page:1}))
+  })
   it('renders all full dashboard sections and uses a selected single group',async()=>{
     show();expect(await screen.findByText('Daily executive summary')).toBeInTheDocument();
     for(const title of ['Requires attention','Task breakdown','Task status distribution','Task monitoring'])expect(screen.getByText(title)).toBeInTheDocument()
@@ -161,3 +166,4 @@ describe('management dashboard',()=>{
   })
 
 })
+

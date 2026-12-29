@@ -1,5 +1,10 @@
 export const enTranslation = {
   management: {
+    "loadingMore": "Loading more tasks…",
+    "retryMore": "Retry loading tasks",
+    "allLoaded": "All tasks loaded",
+    "loadedTasks": "Showing {{loaded}} of {{total}} tasks",
+
     "columnOrder": "Column order",
     "resetColumns": "Reset to default",
     "resetColumnsConfirm": "Replace your custom column order with the default layout? Filters and sorting will stay unchanged.",
@@ -4695,6 +4700,7 @@ export const enTranslation = {
     backHome: 'Back to home',
   },
 } as const
+
 
 
 

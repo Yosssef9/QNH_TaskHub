@@ -1,5 +1,10 @@
 export const arTranslation = {
   management: {
+    "loadingMore": "جارٍ تحميل المزيد من المهام…",
+    "retryMore": "إعادة محاولة تحميل المهام",
+    "allLoaded": "تم تحميل جميع المهام",
+    "loadedTasks": "عرض {{loaded}} من {{total}} مهمة",
+
     "columnOrder": "ترتيب الأعمدة",
     "resetColumns": "استعادة الافتراضي",
     "resetColumnsConfirm": "هل تريد استعادة ترتيب الأعمدة الافتراضي؟ لن تتغير الفلاتر أو الفرز.",
@@ -4619,6 +4624,7 @@ export const arTranslation = {
     backHome: 'العودة إلى الرئيسية',
   },
 } as const
+
 
 
 

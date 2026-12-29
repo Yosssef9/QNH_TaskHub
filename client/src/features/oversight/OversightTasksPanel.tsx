@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, Eye, Pencil, PieChart, ListChecks, Building2, RotateCcw, UsersRound, UserRound, Filter, X, Layers3, ShieldCheck, SlidersHorizontal, CalendarRange, FolderTree, List, GripVertical, type LucideIcon } from 'lucide-react'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { Activity, LoaderCircle, AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, Eye, Pencil, PieChart, ListChecks, Building2, RotateCcw, UsersRound, UserRound, Filter, X, Layers3, ShieldCheck, SlidersHorizontal, CalendarRange, FolderTree, List, GripVertical, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card } from '@/components/ui/card'
@@ -24,7 +24,6 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { TablePagination } from '@/components/shared/TablePagination'
 import { SegmentedTabs } from '@/components/shared/SegmentedTabs'
 import { YouBadge } from '@/components/shared/YouBadge'
-import { usePageTransition } from '@/components/shared/use-page-transition'
 import { CollapseContent } from '@/components/shared/CollapseContent'
 import { motion, useReducedMotion } from 'motion/react'
 import { AnimatedState } from '@/components/shared/TaskHubMotion'
@@ -133,15 +132,42 @@ export function OversightTasksPanel({scope,actorId,initialGroup=null}:{scope:Ove
   const sort=useSortState<ManagementSort>('UPDATED','desc')
   const effectiveFilters:ManagementFilters={...filters,sort:sort.sortColumn??'UPDATED',sortDirection:sort.sortDirection,sortLanguage:i18n.dir()==='rtl'?'ar':'en'}
   const scopeSignature=JSON.stringify([scope.ownAllowed,scope.canManage,scope.groups.map(g=>[g.id,g.permission,g.members.map(m=>m.userId)])])
-  const query=useQuery({queryKey:['oversight','tasks','dashboard',actorId,effectiveFilters,scopeSignature],queryFn:async()=>({...await getManagementDashboard(effectiveFilters),report:effectiveFilters}),placeholderData:(previous,previousQuery)=>{
+  const query=useInfiniteQuery({queryKey:['oversight','tasks','dashboard',actorId,effectiveFilters,scopeSignature],initialPageParam:1,queryFn:async({pageParam})=>({...await getManagementDashboard({...effectiveFilters,page:pageParam}),report:effectiveFilters}),getNextPageParam:(last,pages)=>last.items.length===20&&pages.length*20<last.counts.tableTotal?pages.length+1:undefined,placeholderData:(previous,previousQuery)=>{
     const former=previousQuery?.queryKey[4] as ManagementFilters|undefined
     return previousQuery?.queryKey[3]===actorId&&previousQuery.queryKey[5]===scopeSignature&&former&&former.groupId===filters.groupId&&former.ownerId===filters.ownerId&&former.ownerScope===filters.ownerScope?previous:undefined
   },refetchInterval:30000,staleTime:0})
-  const data=query.data
+  const data=useMemo(()=>{
+    const first=query.data?.pages[0]
+    if(!first)return undefined
+    const items=[...new Map(query.data!.pages.flatMap(p=>p.items).map(task=>[task.id,task])).values()]
+    return {...first,items}
+  },[query.data])
   const report=data?.report??effectiveFilters
-  const paginationScope=JSON.stringify([scopeSignature,columnOrder.order,{...report,page:1,feedPage:1,attentionPage:1}])
-  const desktopPageRef=usePageTransition(report.page,query.isPlaceholderData,paginationScope)
-  const mobilePageRef=usePageTransition(report.page,query.isPlaceholderData,paginationScope)
+  const desktopPageRef=useRef<HTMLDivElement>(null)
+  const mobilePageRef=useRef<HTMLDivElement>(null)
+  const desktopSentinel=useRef<HTMLDivElement>(null)
+  const mobileSentinel=useRef<HTMLDivElement>(null)
+  const resultKey=JSON.stringify([actorId,scopeSignature,effectiveFilters])
+  useEffect(()=>{
+    for(const element of [desktopPageRef.current,mobilePageRef.current])if(element)element.scrollTop=0
+  },[resultKey])
+  const canLoad=!!query.hasNextPage&&!query.isFetching&&!query.isPlaceholderData&&!query.isFetchNextPageError
+  const fetchNext=query.fetchNextPage
+  useEffect(()=>{
+    if(!canLoad||typeof IntersectionObserver==='undefined')return
+    const observers:IntersectionObserver[]=[]
+    for(const [root,target] of [[desktopPageRef.current,desktopSentinel.current],[mobilePageRef.current,mobileSentinel.current]]){
+      if(!root||!target)continue
+      const observer=new IntersectionObserver(entries=>{
+        if(root.getClientRects().length&&entries.some(entry=>entry.isIntersecting))void fetchNext({cancelRefetch:false})
+      },{root,rootMargin:'0px 0px 160px 0px'})
+      observer.observe(target);observers.push(observer)
+    }
+    return ()=>observers.forEach(observer=>observer.disconnect())
+  },[canLoad,fetchNext,resultKey,data?.items.length])
+  const loadFooter=(ref:typeof desktopSentinel)=><div ref={ref} className="border-t bg-card px-3 py-2 text-center text-xs text-muted-foreground" aria-live="polite">
+    {query.isFetchingNextPage?<><div aria-hidden="true" className="space-y-2 py-2 motion-safe:animate-pulse">{[0,1].map(n=><div key={n} className="flex gap-4"><span className="h-5 flex-1 rounded bg-muted"/><span className="h-5 w-1/4 rounded bg-muted"/><span className="h-5 w-1/5 rounded bg-muted"/></div>)}</div><span className="inline-flex items-center gap-2"><LoaderCircle className="size-3.5 motion-safe:animate-spin"/>{t('management.loadingMore')}</span></>:query.isFetchNextPageError?<Button size="sm" variant="outline" onClick={()=>void fetchNext({cancelRefetch:false})}>{t('management.retryMore')}</Button>:!query.hasNextPage&&!query.isPlaceholderData?<span>{t('management.allLoaded')}</span>:<span className="sr-only">{t('management.loadingMore')}</span>}
+  </div>
   const groups=useMemo(()=>new Map((data?.taskGroups??[]).map(g=>[g.id,g])),[data?.taskGroups])
   const lists=useMemo(()=>new Map((data?.lists??[]).map(l=>[l.id,l])),[data?.lists])
   const pathFor=(id:number|null)=>taskGroupPath(groups,id)
@@ -266,12 +292,12 @@ export function OversightTasksPanel({scope,actorId,initialGroup=null}:{scope:Ove
       </div>
       <CollapseContent open={chips.length>0}><div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3"><Filter className="size-4 text-primary"/><span className="me-1 text-xs font-semibold">{t('management.activeFilters')}</span>{chips.map(c=><button key={c.key} type="button" onClick={c.remove} aria-label={t('management.removeFilter',{label:c.label})} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 py-1 ps-2.5 pe-2 text-xs font-medium text-primary hover:bg-primary/15 focus-visible:ring-2"><span className="min-w-0 truncate">{c.label}</span><X className="size-3 shrink-0"/></button>)}<Button size="sm" variant="ghost" className="ms-auto h-8" onClick={clearAll}><RotateCcw className="size-3.5"/>{t('management.clearAll')}</Button></div></CollapseContent>
     </div>
-    {query.isError?<ErrorState onRetry={()=>void query.refetch()}/>:query.isPending?<div aria-busy="true" className="space-y-3"><div className="h-24 animate-pulse rounded-xl bg-muted"/><div className="grid gap-3 lg:grid-cols-2">{[1,2,3,4].map(n=><div key={n} className="h-72 animate-pulse rounded-xl bg-muted"/>)}</div><LoadingState/></div>:data&&<div className="space-y-4" aria-busy={query.isFetching}>
+    {query.isError&&!data?<ErrorState onRetry={()=>void query.refetch()}/>:query.isPending?<div aria-busy="true" className="space-y-3"><div className="h-24 animate-pulse rounded-xl bg-muted"/><div className="grid gap-3 lg:grid-cols-2">{[1,2,3,4].map(n=><div key={n} className="h-72 animate-pulse rounded-xl bg-muted"/>)}</div><LoadingState/></div>:data&&<div className="space-y-4" aria-busy={query.isFetching&&!query.isFetchingNextPage}>
       <div className="relative grid grid-cols-2 overflow-hidden rounded-xl border bg-card sm:grid-cols-3 xl:grid-cols-6">
         {kpis.map(({key,label,count,Icon,tone})=><button type="button" key={key} onClick={()=>metric(key)} aria-label={t('management.'+label)+' '+(count??0)} aria-pressed={filters.metric===key} className={cn('relative flex min-h-22 items-center gap-2.5 border-e border-b px-3 py-3 text-start transition-colors hover:bg-muted/50 focus-visible:ring-2 xl:border-b-0 last:border-e-0',filters.metric===key&&key!=='ALL'&&selectedClass)}>
           <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg bg-current/5',tone)}><Icon className="size-5"/></span><span className="min-w-0"><span className="block break-words text-xs font-medium text-muted-foreground">{t('management.'+label)}</span><span className={cn('block text-2xl font-bold tabular-nums leading-7',tone)}><motion.span key={count??0} initial={reduced?false:{opacity:0.5}} animate={{opacity:1}} transition={{duration:reduced?0:0.18}}>{count??0}</motion.span></span></span>{filters.metric===key&&key!=='ALL'&&<Check className="absolute end-1.5 top-1.5 size-3.5 text-primary"/>}
         </button>)}
-        <span role="status" className={cn('pointer-events-none absolute bottom-0 start-0 h-0.5 w-full bg-primary/50 transition-opacity',query.isFetching?'opacity-100':'opacity-0')}><span className="sr-only">{query.isFetching?t('management.refreshing'):''}</span></span>
+        <span role="status" className={cn('pointer-events-none absolute bottom-0 start-0 h-0.5 w-full bg-primary/50 transition-opacity',query.isFetching&&!query.isFetchingNextPage?'opacity-100':'opacity-0')}><span className="sr-only">{query.isFetching&&!query.isFetchingNextPage?t('management.refreshing'):''}</span></span>
       </div>
       <div className={cn("text-xs text-muted-foreground",!query.isPlaceholderData&&report.date===today&&"sr-only")} role="status">{query.isPlaceholderData?t('management.showingPrevious',{date:fmt(report.date)}):report.date!==today?t('management.historicalNote'):null}</div>
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -356,17 +382,18 @@ export function OversightTasksPanel({scope,actorId,initialGroup=null}:{scope:Ove
             const dragHandle=<span draggable onDragStart={e=>columnOrder.dragStart(e,column)} onDragEnd={columnOrder.dragEnd} className="inline-flex cursor-grab rounded p-0.5 text-muted-foreground hover:bg-muted-foreground/10 active:cursor-grabbing" title={t('management.columnHint')}><GripVertical className="size-3.5"/></span>
             return column==='LOCATION'?<th key={column} scope="col" {...dragProps} data-column-key={'head-'+column} className={style}><span className="flex items-center gap-2">{dragHandle}{columnLabel(column)}</span></th>:<SortableHeader key={column} {...dragProps} data-column-key={'head-'+column} column={column} label={columnLabel(column)} sortColumn={sort.sortColumn??'UPDATED'} sortDirection={sort.sortDirection} onSort={v=>{sort.handleSort(v);tableChange({})}} accessory={dragHandle} className={style}/>
           })}</tr></thead>
-          <tbody className="divide-y">{data.items.map(task=><tr key={task.id} onClick={rowClick(task)} className="task-surface group/monitor align-middle">
+          <tbody className="divide-y">{data.items.map(task=><motion.tr key={task.id} initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reduced?0:0.22}} onClick={rowClick(task)} className="task-surface group/monitor align-middle">
             {columnOrder.order.map(column=>{
               const content:Record<ColumnId,ReactNode>={TITLE:nameButton(task),DEPARTMENT:departments(task),OWNER:owner(task),ASSIGNEE:<EmployeeGroup employees={task.assignees}/>,STATUS:<TaskStatusIndicator status={task.status} pill/>,PRIORITY:<TaskPriorityIndicator priority={task.priority} pill/>,PROGRESS:progressCell(task),DEADLINE:fmt(task.dueDate),UPDATED:fmt(task.updatedAtUtc,true),ACTION:action(task),PERMISSION:<Permission permission={task.permission}/>,LOCATION:location(task)}
               return <td key={column} data-column-key={task.id+'-'+column} className={cn('px-3 py-3',column==='TITLE'?'min-w-44 max-w-64':column==='LOCATION'?'min-w-36 max-w-60':column==='ASSIGNEE'?'min-w-32 max-w-48':column==='PROGRESS'?'min-w-24':['STATUS','PRIORITY','DEADLINE','UPDATED','PERMISSION'].includes(column)?'whitespace-nowrap':'min-w-28 max-w-48 break-words',column==='TITLE'&&columnOrder.order[0]===column&&'sticky start-0 z-[1]',column==='DEADLINE'&&task.dueDate&&task.dueDate<today&&['TODO','IN_PROGRESS'].includes(task.status)&&'font-semibold text-destructive',column==='UPDATED'&&'text-muted-foreground')}>{content[column]}</td>
             })}
-          </tr>)}</tbody></table></div>
-          <div ref={mobilePageRef} className="max-h-[36rem] overflow-y-auto md:hidden"><div data-page-rows className="divide-y">{data.items.map(task=><article key={task.id} onClick={rowClick(task)} className="task-surface space-y-2 p-3"><div className="flex items-start justify-between gap-2">{nameButton(task)}<TaskStatusIndicator className="shrink-0" status={task.status} pill/></div><div className="grid grid-cols-2 gap-2 text-xs">{[[t('management.taskLocation'),location(task)],[t('management.department'),departments(task)],[t('oversight.owner'),owner(task)],[t('oversight.assignee'),<EmployeeGroup employees={task.assignees}/>],[t('oversight.due'),fmt(task.dueDate)],[t('oversight.lastUpdate'),fmt(task.updatedAtUtc,true)],[t('management.progress'),progressCell(task)],[t('management.latestAction'),action(task)],[t('oversight.permission'),<Permission permission={task.permission}/>]].map(([label,value],i)=><div key={i} className="min-w-0 break-words"><div className="text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>)}</div><TaskPriorityIndicator priority={task.priority} pill/></article>)}</div></div>
+          </motion.tr>)}</tbody></table>{loadFooter(desktopSentinel)}</div>
+          <div ref={mobilePageRef} className="max-h-[36rem] overflow-y-auto md:hidden"><div data-page-rows className="divide-y">{data.items.map(task=><motion.article key={task.id} initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reduced?0:0.22}} onClick={rowClick(task)} className="task-surface space-y-2 p-3"><div className="flex items-start justify-between gap-2">{nameButton(task)}<TaskStatusIndicator className="shrink-0" status={task.status} pill/></div><div className="grid grid-cols-2 gap-2 text-xs">{[[t('management.taskLocation'),location(task)],[t('management.department'),departments(task)],[t('oversight.owner'),owner(task)],[t('oversight.assignee'),<EmployeeGroup employees={task.assignees}/>],[t('oversight.due'),fmt(task.dueDate)],[t('oversight.lastUpdate'),fmt(task.updatedAtUtc,true)],[t('management.progress'),progressCell(task)],[t('management.latestAction'),action(task)],[t('oversight.permission'),<Permission permission={task.permission}/>]].map(([label,value],i)=><div key={i} className="min-w-0 break-words"><div className="text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>)}</div><TaskPriorityIndicator priority={task.priority} pill/></motion.article>)}</div>{loadFooter(mobileSentinel)}</div>
         </>}</div>
-        <div><Pager busy={query.isPlaceholderData} page={report.page} total={data.counts.tableTotal} size={20} onChange={v=>page('page',v)}/></div>
+        <div className="border-t px-3 py-2 text-xs text-muted-foreground" role="status"><div className="flex items-center justify-between gap-2"><span>{t('management.loadedTasks',{loaded:data.items.length,total:data.counts.tableTotal})}</span><span className="tabular-nums">{data.counts.tableTotal?Math.min(100,Math.round(data.items.length/data.counts.tableTotal*100)):0}%</span></div><div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-300" style={{width:`${data.counts.tableTotal?Math.min(100,data.items.length/data.counts.tableTotal*100):0}%`}}/></div></div>
       </Panel>
     </div>}
     {taskId!==null&&<TaskDetailsDrawer taskId={taskId} locationLabels={openedLocation} onOpenChange={open=>{if(!open){setTaskId(null);void cache.invalidateQueries({queryKey:['oversight','tasks']})}}}/>}
   </section>
 }
+
